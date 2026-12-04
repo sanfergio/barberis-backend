@@ -1,0 +1,62 @@
+name: CI/CD Backend
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '8.0.x'
+
+jobs:
+  build-test:
+    name: Build, testes e publicação
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restaurar dependências
+        run: dotnet restore Barbershop.sln
+
+      - name: Compilar
+        run: dotnet build Barbershop.sln --no-restore -c Release
+
+      - name: Testar
+        run: dotnet test Barbershop.sln --no-build -c Release
+
+      - name: Verificar pacotes vulneráveis
+        run: dotnet list Barbershop.sln package --vulnerable --include-transitive
+
+      - name: Publicar
+        run: dotnet publish Barbershop.Api/Barbershop.Api.csproj -c Release -o publish
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-publish
+          path: publish
+
+  deploy:
+    name: Deploy no Azure App Service
+    needs: build-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: producao
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: backend-publish
+          path: publish
+
+      - uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: publish
