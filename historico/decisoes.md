@@ -34,7 +34,8 @@ Registro das decisões técnicas e de gestão do projeto. A fonte de cada entrad
 ## TP5: Entrega e governança
 
 - Pipeline de CI/CD em GitHub Actions para os três repositórios (`pipeline/README.md`).
-- Dockerfile em cada repositório: backend com estágio de teste, frontend com Nginx e proxy `/api`, mobile com geração do APK dentro do container. Deploy do backend e do frontend por imagem publicada no GHCR.
+- Sem deploy por enquanto: a hospedagem (Azure ou outra) ainda não foi decidida, e a premissa do TP3 fica em aberto. O banco continua SQLite local.
+- Dockerfile em cada repositório: backend com estágio de teste, frontend com Nginx e proxy `/api`, mobile com geração do APK dentro do container. As imagens são construídas e testadas no pipeline, sem publicação.
 - Avaliação de riscos com mitigações (`governanca/avaliacao-riscos.md`).
 - Política de revisão humana (`governanca/politica-revisao-humana.md`).
 - Relatório consolidado em `GIOVANI_FERREIRA_PB_TP5.PDF`.

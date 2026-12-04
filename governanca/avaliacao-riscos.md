@@ -44,7 +44,7 @@ Escala: probabilidade (B/M/A) × impacto (B/M/A). Prioridade: Alta, Média ou Ba
 | R08 | Hospedar as fontes localmente e remover a dependência externa. | Dev frontend | Médio prazo |
 | R09 | Adicionar testes para as regras de conflito de agenda e de cancelamento antes de alterar essas regras. | Todos | Contínuo |
 | R10 | Ativar Dependabot nos três repositórios e manter `npm audit` e `dotnet list package --vulnerable` no pipeline. | Mantenedor | Curto prazo |
-| R11 | Validar as imagens no primeiro run do GitHub Actions (smoke test já incluído), montar volume persistente para `/app/data` e configurar `Jwt__Chave` e `Barbeiro__Senha` como segredos do App Service. | Mantenedor | Antes do deploy |
+| R11 | Validar as imagens no pipeline (build, testes e smoke test já incluídos), montar volume persistente para `/app/data` antes de qualquer hospedagem e manter `Jwt__Chave` e `Barbeiro__Senha` fora da imagem. | Mantenedor | Antes de qualquer deploy |
 
 ## Riscos específicos de código gerado por IA
 

@@ -12,8 +12,8 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 
 | Evento | Etapas executadas |
 |---|---|
-| `pull_request` para `main` | Build e testes (sem deploy) |
-| `push` para `main` | Build, testes e deploy (com aprovação humana) |
+| `pull_request` para `main` | Build e testes |
+| `push` para `main` | Build e testes |
 
 ## Backend (.NET 8)
 
@@ -24,9 +24,8 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 | `dotnet test` | Os 35 testes de serviços, autenticação, barbearias, agendamentos e bloqueios passam | Sim |
 | `dotnet list package --vulnerable` | Pacotes NuGet com vulnerabilidades conhecidas | Não (informativo) |
 | `docker build --target test` | Executa `dotnet test` dentro do container de build | Sim |
-| `docker build` | Gera a imagem de deploy (ASP.NET 8, porta 8080, usuário não root) | Sim |
+| `docker build` | Gera a imagem (ASP.NET 8, porta 8080, usuário não root) | Sim |
 | Smoke test | Sobe o container e exige HTTP 200 em `/swagger/index.html` | Sim |
-| Deploy (Azure App Service, imagem GHCR) | Envia a imagem ao GHCR e publica no ambiente `producao` | Exige aprovação do revisor |
 
 ## Frontend (Angular 17)
 
@@ -38,7 +37,6 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 | `ng test --watch=false --browsers=ChromeHeadless` | Testes unitários (Karma) | Sim |
 | `docker build` | Gera a imagem Nginx com o build de produção do Angular | Sim |
 | Smoke test | Sobe o container e exige resposta HTTP em `/` | Sim |
-| Deploy (Azure App Service, imagem GHCR) | Envia a imagem ao GHCR e publica no ambiente `producao` | Exige aprovação do revisor |
 
 ## Mobile (Flutter)
 
@@ -52,22 +50,17 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 
 A publicação na loja não é automatizada. Ela exige chave de assinatura guardada fora do repositório e segue como passo manual com revisão humana (ver `governanca/politica-revisao-humana.md`).
 
-## Segredos e variáveis necessários
+## Deploy
 
-| Nome | Tipo | Uso |
-|---|---|---|
-| `AZURE_WEBAPP_PUBLISH_PROFILE` | Secret | Deploy do backend |
-| `AZURE_WEBAPP_NAME` | Variable | Nome do App Service do backend |
-| `AZURE_WEBAPP_FRONTEND_PUBLISH_PROFILE` | Secret | Deploy do frontend (container) |
-| `AZURE_WEBAPP_FRONTEND_NAME` | Variable | Nome do App Service do frontend |
-| Ambiente `producao` | Environment | Exige revisor humano antes do deploy |
+Não há deploy automatizado no momento. Os containers são construídos e testados no pipeline, mas não são publicados em nenhum ambiente. O banco continua sendo SQLite local. A decisão sobre o destino de hospedagem fica em aberto.
 
-Os containers recebem segredos da aplicação por variáveis de ambiente (`Jwt__Chave`, `Barbeiro__Senha`), configuradas no App Service e nunca gravadas na imagem.
+## Segredos e variáveis
+
+Não são usados segredos nem variáveis no pipeline. Os testes do container recebem valores fictícios de `Jwt__Chave` e `Barbeiro__Senha` apenas para o smoke test. Em execução real, esses valores devem vir de variáveis de ambiente, nunca gravados na imagem.
 
 ## Limitações conhecidas
 
 - Os workflows não foram executados localmente. Foram validados apenas quanto à sintaxe YAML. O resultado real depende da primeira execução no GitHub Actions.
 - Docker, Node.js e Flutter não estão instalados no ambiente de desenvolvimento. Os Dockerfiles do frontend e do mobile não foram construídos localmente. O backend foi validado com `dotnet test` (35 testes), mas a imagem Docker não foi construída.
-- O backend usa SQLite com `EnsureCreated`. Dentro do container o arquivo fica em `/app/data`, que é um volume. No App Service exige armazenamento persistente montado, senão os dados se perdem a cada reinício (risco R03 em `governanca/avaliacao-riscos.md`).
-- O frontend espera o backend em `BACKEND_URL` (padrão `http://backend:8080`). No App Service é preciso configurar essa variável com a URL pública da API.
-- Os nomes de recursos Azure são premissas e devem ser ajustados ao ambiente real.
+- O backend usa SQLite local com `EnsureCreated`. Dentro do container o arquivo fica em `/app/data`, declarado como volume. Sem deploy, o risco de perda de dados fica restrito ao ambiente local (risco R03 em `governanca/avaliacao-riscos.md`).
+- O frontend espera o backend em `BACKEND_URL` (padrão `http://backend:8080`). Essa variável deve apontar para a API em cada ambiente em que o container for executado.
