@@ -1,0 +1,89 @@
+using Barbershop.Api.Dtos;
+using Microsoft.AspNetCore.Mvc.Testing;
+using System.Net;
+using System.Net.Http.Json;
+
+namespace Barbershop.Api.Tests;
+
+public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<BarbeariaWebApplicationFactory>
+{
+    private readonly HttpClient _barbeiro = factory.BarbeiroAsync().GetAwaiter().GetResult();
+    private readonly HttpClient _cliente = factory.ClienteAsync().GetAwaiter().GetResult();
+
+    [Fact]
+    public async Task Login_SenhaInvalida_Retorna401()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, "senha-errada"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task LoginBarbeiro_ComContaDeCliente_Retorna401()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", "senha-cliente-123"));
+
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, "senha-cliente-123"));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task HorariosDisponiveis_SemToken_Retorna200()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var servicoId = await _barbeiro.CriarServicoAsync();
+
+        var resposta = await anonimo.GetAsync($"/api/horarios-disponiveis?profissionalId={BarbeariaWebApplicationFactory.ProfissionalSeedId}&data=2027-01-05&servicoIds={servicoId}");
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Agenda_SemToken_Retorna401()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+
+        var resposta = await anonimo.GetAsync("/api/agenda?profissionalId=1&data=2027-01-05");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Agenda_ComTokenDeCliente_Retorna403()
+    {
+        var resposta = await _cliente.GetAsync("/api/agenda?profissionalId=1&data=2027-01-05");
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Agenda_ComTokenDeBarbeiro_Retorna200()
+    {
+        var resposta = await _barbeiro.GetAsync("/api/agenda?profissionalId=1&data=2027-01-05");
+
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task CriarServico_ComTokenDeCliente_Retorna403()
+    {
+        var resposta = await _cliente.PostAsJsonAsync($"/api/barbearias/{BarbeariaWebApplicationFactory.BarbeariaSeedId}/servicos", new ServicoRequest("Corte", 40, 60));
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task CriarAgendamento_ComTokenDeBarbeiro_Retorna403()
+    {
+        var servicoId = await _barbeiro.CriarServicoAsync();
+
+        var resposta = await _barbeiro.AgendarAsync(servicoId, "2027-01-17T10:00:00");
+
+        Assert.Equal(HttpStatusCode.Forbidden, resposta.StatusCode);
+    }
+}

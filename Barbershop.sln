@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Barbershop.Api", "Barbershop.Api\Barbershop.Api.csproj", "{3620A2D3-0115-427A-9228-4BE251EFC996}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Barbershop.Api.Tests", "Barbershop.Api.Tests\Barbershop.Api.Tests.csproj", "{58137DC9-52C4-4B88-8C73-17BACF1AEC09}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{3620A2D3-0115-427A-9228-4BE251EFC996}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3620A2D3-0115-427A-9228-4BE251EFC996}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3620A2D3-0115-427A-9228-4BE251EFC996}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3620A2D3-0115-427A-9228-4BE251EFC996}.Release|Any CPU.Build.0 = Release|Any CPU
+		{58137DC9-52C4-4B88-8C73-17BACF1AEC09}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{58137DC9-52C4-4B88-8C73-17BACF1AEC09}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{58137DC9-52C4-4B88-8C73-17BACF1AEC09}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{58137DC9-52C4-4B88-8C73-17BACF1AEC09}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

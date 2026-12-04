@@ -1,0 +1,68 @@
+using System.Data;
+using Barbershop.Api.Data;
+using Barbershop.Api.Exceptions;
+using Barbershop.Api.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace Barbershop.Api.Repositories;
+
+public class AgendaRepository(AppDbContext db) : IAgendaRepository
+{
+    public Task<List<Agendamento>> ListarConfirmadosDoClienteAsync(string telefone) =>
+        IncluirAgendamento(db.Agendamentos)
+            .Where(a => a.ClienteTelefone == telefone && a.Status == StatusAgendamento.Confirmado)
+            .ToListAsync();
+
+    public Task<Agendamento?> BuscarConfirmadoDoClienteAsync(int id, string telefone) =>
+        IncluirAgendamento(db.Agendamentos)
+            .FirstOrDefaultAsync(a => a.Id == id && a.ClienteTelefone == telefone && a.Status == StatusAgendamento.Confirmado);
+
+    public Task<List<Agendamento>> ListarConfirmadosDoProfissionalAsync(int profissionalId) =>
+        IncluirAgendamento(db.Agendamentos)
+            .Where(a => a.ProfissionalId == profissionalId && a.Status == StatusAgendamento.Confirmado)
+            .ToListAsync();
+
+    public Task<List<BloqueioHorario>> ListarBloqueiosDoProfissionalAsync(int profissionalId) =>
+        db.BloqueiosHorario.Where(b => b.ProfissionalId == profissionalId).ToListAsync();
+
+    public Task<BloqueioHorario?> BuscarBloqueioAsync(int id) =>
+        db.BloqueiosHorario.FirstOrDefaultAsync(b => b.Id == id);
+
+    public async Task AdicionarAgendamentoAsync(Agendamento agendamento)
+    {
+        db.Agendamentos.Add(agendamento);
+        try
+        {
+            await db.SaveChangesAsync();
+        }
+        catch (DbUpdateException)
+        {
+            throw new ConflitoException("Horário já ocupado.");
+        }
+    }
+
+    public async Task AdicionarBloqueioAsync(BloqueioHorario bloqueio)
+    {
+        db.BloqueiosHorario.Add(bloqueio);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task RemoverBloqueioAsync(BloqueioHorario bloqueio)
+    {
+        db.BloqueiosHorario.Remove(bloqueio);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task SalvarAsync() => await db.SaveChangesAsync();
+
+    public async Task<T> ExecutarSerializavelAsync<T>(Func<Task<T>> operacao)
+    {
+        using var transacao = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var resultado = await operacao();
+        await transacao.CommitAsync();
+        return resultado;
+    }
+
+    private static IQueryable<Agendamento> IncluirAgendamento(IQueryable<Agendamento> consulta) =>
+        consulta.Include(a => a.Profissional).Include(a => a.Itens);
+}
