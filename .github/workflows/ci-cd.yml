@@ -35,28 +35,54 @@ jobs:
       - name: Verificar pacotes vulneráveis
         run: dotnet list Barbershop.sln package --vulnerable --include-transitive
 
-      - name: Publicar
-        run: dotnet publish Barbershop.Api/Barbershop.Api.csproj -c Release -o publish
+      - name: Testar no container
+        run: docker build --target test -t barberis-backend:test .
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: backend-publish
-          path: publish
+      - name: Gerar imagem de deploy
+        run: docker build -t barberis-backend:${{ github.sha }} .
+
+      - name: Smoke test do container
+        run: |
+          docker run -d --name api -p 8080:8080 \
+            -e Jwt__Chave=ci-chave-jwt-com-pelo-menos-32-caracteres \
+            -e Barbeiro__Senha=ci-senha-barbeiro \
+            barberis-backend:${{ github.sha }}
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/swagger/index.html > /dev/null; then
+              docker rm -f api
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs api
+          exit 1
 
   deploy:
-    name: Deploy no Azure App Service
+    name: Deploy da imagem no Azure App Service
     needs: build-test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: producao
+    permissions:
+      contents: read
+      packages: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+
+      - uses: docker/login-action@v3
         with:
-          name: backend-publish
-          path: publish
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir e enviar imagem
+        run: |
+          IMAGE=ghcr.io/${{ github.repository }}:${{ github.sha }}
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
 
       - uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ vars.AZURE_WEBAPP_NAME }}
           publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: publish
+          images: ghcr.io/${{ github.repository }}:${{ github.sha }}

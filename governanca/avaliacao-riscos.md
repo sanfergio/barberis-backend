@@ -18,6 +18,7 @@ Escala: probabilidade (B/M/A) × impacto (B/M/A). Prioridade: Alta, Média ou Ba
 | R08 | Fontes carregadas de domínio externo, com transferência do IP do usuário (LGPD) | `frontend/src/index.html` (linhas 9–11, Google Fonts) | A | B | Baixa |
 | R09 | Regras de conflito de agenda e de cancelamento sem cobertura de teste no frontend e no mobile | Frontend com 3 specs e mobile com 1 teste | M | M | Média |
 | R10 | Dependências sem monitoramento automático | Ausência de Dependabot e de auditoria bloqueante no pipeline | M | M | Média |
+| R11 | Imagem Docker executada com dados e segredos mal isolados | Imagem gerada pelo pipeline sem execução local verificada; SQLite em volume sem backup; segredos passados por variável de ambiente no App Service | M | A | Alta |
 
 ## Controles já existentes
 
@@ -43,6 +44,7 @@ Escala: probabilidade (B/M/A) × impacto (B/M/A). Prioridade: Alta, Média ou Ba
 | R08 | Hospedar as fontes localmente e remover a dependência externa. | Dev frontend | Médio prazo |
 | R09 | Adicionar testes para as regras de conflito de agenda e de cancelamento antes de alterar essas regras. | Todos | Contínuo |
 | R10 | Ativar Dependabot nos três repositórios e manter `npm audit` e `dotnet list package --vulnerable` no pipeline. | Mantenedor | Curto prazo |
+| R11 | Validar as imagens no primeiro run do GitHub Actions (smoke test já incluído), montar volume persistente para `/app/data` e configurar `Jwt__Chave` e `Barbeiro__Senha` como segredos do App Service. | Mantenedor | Antes do deploy |
 
 ## Riscos específicos de código gerado por IA
 
