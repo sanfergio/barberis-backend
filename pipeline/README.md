@@ -15,7 +15,7 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 | `pull_request` para `main` | Build e testes |
 | `push` para `main` | Build e testes |
 
-## Backend (.NET 8)
+## Backend (.NET 10)
 
 | Etapa | O que verifica | Bloqueia? |
 |---|---|---|
@@ -24,10 +24,10 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 | `dotnet test` | Os 35 testes de serviços, autenticação, barbearias, agendamentos e bloqueios passam | Sim |
 | `dotnet list package --vulnerable` | Pacotes NuGet com vulnerabilidades conhecidas | Não (informativo) |
 | `docker build --target test` | Executa `dotnet test` dentro do container de build | Sim |
-| `docker build` | Gera a imagem (ASP.NET 8, porta 8080, usuário não root) | Sim |
+| `docker build` | Gera a imagem (ASP.NET 10, porta 8080, usuário não root) | Sim |
 | Smoke test | Sobe o container e exige HTTP 200 em `/swagger/index.html` | Sim |
 
-## Frontend (Angular 17)
+## Frontend (Angular 22)
 
 | Etapa | O que verifica | Bloqueia? |
 |---|---|---|
