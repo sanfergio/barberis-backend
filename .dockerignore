@@ -4,6 +4,8 @@
 **/bin
 **/obj
 **/*.db
+.env
+.env.*
 governanca
 historico
 pipeline
