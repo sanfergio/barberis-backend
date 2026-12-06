@@ -40,6 +40,13 @@ Registro das decisões técnicas e de gestão do projeto. A fonte de cada entrad
 - Política de revisão humana (`governanca/politica-revisao-humana.md`).
 - Relatório consolidado em `GIOVANI_FERREIRA_PB_TP5.PDF`.
 
+## Evolução pós-TP5: migração para .NET 10 e Angular 22
+
+- Backend migrado de .NET 8 para .NET 10, com pacotes EF Core, JWT e de teste na versão 10.0.0. Imagens Docker e CI usam `10.0`.
+- Frontend migrado de Angular 17 para Angular 22 em etapas com `ng update` (18, 19, 20, 21 e 22), com TypeScript 6 e Node 24 LTS nas imagens Docker e no CI.
+- Migrações automáticas do Angular aplicadas e revisadas: componentes com `standalone` padrão e `ChangeDetectionStrategy.Eager` explícito, `withXhr` no `HttpClient` e `tsconfig` atualizado. Testes com Karma foram mantidos.
+- Pendência: o Angular 22 sugere migrar o Karma para Vitest, o que fica para um ciclo futuro.
+
 ## Decisões em aberto
 
 - Remover segredos versionados e rotacionar credenciais (R01).
