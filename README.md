@@ -72,5 +72,5 @@ Barbershop.Api.Tests/
 ## Problemas comuns
 
 - **Porta 5000 ocupada:** encerre o processo que está usando a porta ou altere a URL em `launchSettings.json`. Se mudar, ajuste também `proxy.conf.json` no frontend.
-- **`dotnet run` falha com `MSB4062` citando `Microsoft.NET.ProjectData.targets`:** o terminal integrado do VS Code recebe variáveis de ambiente da extensão C# Dev Kit (`CustomAfterMicrosoftCommonTargets`, `EnableProjectDataOnBuild`, `EnableProjectDataInProjectFolder`), que fazem o MSBuild carregar um task incompatível com o SDK 8. Abra o bash fora do VS Code (atalho do Git Bash/UCRT64 no menu Iniciar ou Windows Terminal) e rode `dotnet run` a partir de lá. Para conferir, rode `env | grep -E "ProjectData|CustomAfter"`: se nada aparecer, o build funciona.
+- **`dotnet run` falha com `MSB4062` citando `Microsoft.NET.ProjectData.targets`:** o terminal integrado do VS Code pode receber variáveis da extensão C# Dev Kit (`CustomAfterMicrosoftCommonTargets`, `EnableProjectDataOnBuild`). O `Barbershop.Api.csproj` já ignora essas variáveis, então o `dotnet run` funciona mesmo com elas definidas. Se o erro voltar, feche e reabra o terminal.
 - **`dotnet` não encontrado:** confirme a instalação do SDK 8 e reabra o terminal.
