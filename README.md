@@ -1,10 +1,10 @@
 # Barberis - Backend
 
-API REST do sistema de barbearias, feita em .NET 8 com Entity Framework Core e SQLite.
+API REST do sistema de barbearias, feita em .NET 10 com Entity Framework Core e SQLite.
 
 ## Pré-requisitos
 
-- [.NET SDK 8.0](https://dotnet.microsoft.com/download/dotnet/8.0) (confira com `dotnet --version`, deve começar com `8.`)
+- [.NET SDK 10.0](https://dotnet.microsoft.com/download/dotnet/10.0) (confira com `dotnet --version`, deve começar com `10.`)
 - Git
 
 ## Instalação
@@ -73,4 +73,4 @@ Barbershop.Api.Tests/
 
 - **Porta 5000 ocupada:** encerre o processo que está usando a porta ou altere a URL em `launchSettings.json`. Se mudar, ajuste também `proxy.conf.json` no frontend.
 - **`dotnet run` falha com `MSB4062` citando `Microsoft.NET.ProjectData.targets`:** o terminal integrado do VS Code pode receber variáveis da extensão C# Dev Kit (`CustomAfterMicrosoftCommonTargets`, `EnableProjectDataOnBuild`). O `Barbershop.Api.csproj` já ignora essas variáveis, então o `dotnet run` funciona mesmo com elas definidas. Se o erro voltar, feche e reabra o terminal.
-- **`dotnet` não encontrado:** confirme a instalação do SDK 8 e reabra o terminal.
+- **`dotnet` não encontrado:** confirme a instalação do SDK 10 e reabra o terminal.
