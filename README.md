@@ -1,6 +1,6 @@
 # Barberis - Backend
 
-API REST do sistema de barbearias, feita em .NET 10 com Entity Framework Core e SQLite.
+API REST do sistema de barbearias, feita em .NET 10 com Entity Framework Core. Usa PostgreSQL (Neon) quando `DATABASE_URL` está definida no `.env` e SQLite local caso contrário.
 
 ## Pré-requisitos
 
@@ -27,21 +27,34 @@ Com a API no ar:
 - API: `http://localhost:5000`
 - Swagger: `http://localhost:5000/swagger`
 
-O banco é um arquivo SQLite (`Barbershop.Api/barbershop.db`). Ele é criado automaticamente na primeira execução, junto com as tabelas. Para zerar os dados, pare a API e apague esse arquivo.
+## Configuração do `.env`
 
-Na primeira execução também é criado um usuário barbeiro de desenvolvimento, definido em `appsettings.Development.json`:
+A API lê o arquivo `Barbershop.Api/.env` ao iniciar. Ele não vai para o git. Crie-o a partir do modelo:
 
-- E-mail: `barbeiro@barberis.local`
-- Senha: `barbeiro123`
+```bash
+cd Barbershop.Api
+cp .env.example .env
+```
 
-Esses valores são só para desenvolvimento. Troque antes de qualquer uso fora da máquina local, junto com a chave `Jwt:Chave`.
+Preencha as variáveis:
+
+- `DATABASE_URL`: connection string PostgreSQL do Neon (use a versão pooled, com `-pooler` no host). Se estiver vazia ou ausente, a API usa o SQLite local.
+- `Jwt__Chave`: chave de assinatura do JWT, com pelo menos 32 caracteres.
+- `Barbeiro__Email` e `Barbeiro__Senha`: credenciais do barbeiro criado no primeiro start.
+
+## Banco de dados
+
+Com `DATABASE_URL` definida, a API conecta no PostgreSQL do Neon e cria as tabelas no primeiro start. Sem ela, usa o arquivo SQLite `Barbershop.Api/barbershop.db`, criado automaticamente, e para zerar os dados basta apagar esse arquivo.
+
+O barbeiro inicial é criado no start a partir de `Barbeiro__Email` e `Barbeiro__Senha`.
 
 ## Configuração
 
 | Arquivo | Para que serve |
 | --- | --- |
+| `Barbershop.Api/.env` | Variáveis de ambiente locais: `DATABASE_URL`, `Jwt__Chave`, `Barbeiro__Email`, `Barbeiro__Senha` (não versionado) |
+| `Barbershop.Api/.env.example` | Modelo do `.env`, só com os nomes das variáveis |
 | `Barbershop.Api/appsettings.json` | Connection string do SQLite (`ConnectionStrings:DefaultConnection`), fuso horário e emissor/audiência do JWT |
-| `Barbershop.Api/appsettings.Development.json` | Chave JWT de desenvolvimento e usuário barbeiro inicial |
 | `Barbershop.Api/Properties/launchSettings.json` | Porta usada pelo perfil `http` (`5000`) |
 
 ## Testes

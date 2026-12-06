@@ -3,13 +3,23 @@ using Barbershop.Api.Middleware;
 using Barbershop.Api.Models;
 using Barbershop.Api.Repositories;
 using Barbershop.Api.Services;
+using DotNetEnv;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using Npgsql;
 using System.Text;
 
+var arquivoEnv = Path.Combine(Directory.GetCurrentDirectory(), ".env");
+if (File.Exists(arquivoEnv))
+{
+    Env.Load(arquivoEnv);
+}
+
 var builder = WebApplication.CreateBuilder(args);
+
+var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -39,7 +49,16 @@ builder.Services.AddSwaggerGen(options =>
     });
 });
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+{
+    if (string.IsNullOrWhiteSpace(databaseUrl))
+    {
+        options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection"));
+    }
+    else
+    {
+        options.UseNpgsql(MontarConexaoPostgres(databaseUrl));
+    }
+});
 builder.Services.AddSingleton(_ => TimeZoneInfo.FindSystemTimeZoneById(builder.Configuration["Barbershop:TimeZone"]!));
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
 builder.Services.AddScoped<IBarbeariaRepository, BarbeariaRepository>();
@@ -87,5 +106,20 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
 app.Run();
+
+static string MontarConexaoPostgres(string url)
+{
+    var uri = new Uri(url);
+    var credenciais = uri.UserInfo.Split(':');
+    return new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = Uri.UnescapeDataString(credenciais[0]),
+        Password = Uri.UnescapeDataString(credenciais[1]),
+        SslMode = SslMode.Require
+    }.ConnectionString;
+}
 
 public partial class Program { }

@@ -4,3 +4,7 @@ obj/
 *.db
 *.db-shm
 *.db-wal
+.neon
+node_modules/
+.env.local
+.env

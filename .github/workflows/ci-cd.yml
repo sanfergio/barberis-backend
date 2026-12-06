@@ -16,6 +16,7 @@ jobs:
   build-test:
     name: Build e testes
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -30,7 +31,8 @@ jobs:
         run: dotnet build Barbershop.sln --no-restore -c Release
 
       - name: Testar
-        run: dotnet test Barbershop.sln --no-build -c Release
+        timeout-minutes: 10
+        run: dotnet test Barbershop.sln --no-build -c Release --blame-hang-timeout 2m
 
       - name: Verificar pacotes vulneráveis
         run: dotnet list Barbershop.sln package --vulnerable --include-transitive

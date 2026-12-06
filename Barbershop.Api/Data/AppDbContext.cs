@@ -42,7 +42,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<Agendamento>()
             .HasIndex(a => new { a.ProfissionalId, a.DataHoraInicio })
             .IsUnique()
-            .HasFilter($"Status = '{StatusAgendamento.Confirmado}'");
+            .HasFilter($"\"Status\" = '{StatusAgendamento.Confirmado}'");
 
         modelBuilder.Entity<Usuario>()
             .HasIndex(u => u.Email)
