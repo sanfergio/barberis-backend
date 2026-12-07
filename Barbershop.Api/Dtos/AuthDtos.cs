@@ -7,9 +7,13 @@ public record CadastroRequest(
     [Required, StringLength(80)] string Nome,
     [Required, EmailAddress, StringLength(120)] string Email,
     [Required, Phone] string Telefone,
-    [Required, StringLength(100, MinimumLength = 6)] string Senha);
+    [Required, RegularExpression(@"^\d{4}$")] string Codigo);
 
-public record LoginRequest([Required, EmailAddress] string Email, [Required] string Senha);
+public record SolicitarCodigoRequest([Required, EmailAddress, StringLength(120)] string Email);
+
+public record LoginRequest(
+    [Required, EmailAddress] string Email,
+    [Required, RegularExpression(@"^\d{4}$")] string Codigo);
 
 public record SessaoResponse(string Token, string Nome, string Papel, string? Telefone)
 {

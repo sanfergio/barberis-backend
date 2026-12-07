@@ -56,7 +56,7 @@ Não há deploy automatizado no momento. Os containers são construídos e testa
 
 ## Segredos e variáveis
 
-Não são usados segredos nem variáveis no pipeline. Os testes do container recebem valores fictícios de `Jwt__Chave` e `Barbeiro__Senha` apenas para o smoke test. Em execução real, esses valores devem vir de variáveis de ambiente, nunca gravados na imagem.
+Não são usados segredos nem variáveis no pipeline. Os testes do container recebem um valor fictício de `Jwt__Chave` apenas para o smoke test. Em execução real, esse valor deve vir de variável de ambiente, nunca gravado na imagem.
 
 ## Limitações conhecidas
 

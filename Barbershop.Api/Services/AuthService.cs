@@ -2,15 +2,34 @@ using Barbershop.Api.Dtos;
 using Barbershop.Api.Exceptions;
 using Barbershop.Api.Models;
 using Barbershop.Api.Repositories;
-using Microsoft.AspNetCore.Identity;
 
 namespace Barbershop.Api.Services;
 
-public class AuthService(IUsuarioRepository usuarios, TokenService tokens, IPasswordHasher<Usuario> hasher)
+public class AuthService(
+    IUsuarioRepository usuarios,
+    ICodigoAutenticacaoRepository codigos,
+    IEmailService correio,
+    TokenService tokens)
 {
+    public async Task SolicitarCodigoAsync(string email)
+    {
+        var normalizado = email.Trim().ToLowerInvariant();
+        var codigo = Random.Shared.Next(0, 10000).ToString("D4");
+
+        await codigos.RemoverDoEmailAsync(normalizado);
+        await codigos.AdicionarAsync(new CodigoAutenticacao
+        {
+            Email = normalizado,
+            Codigo = codigo,
+            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+        await correio.EnviarCodigoAsync(normalizado, codigo);
+    }
+
     public async Task<SessaoResponse> CadastrarAsync(CadastroRequest request, string papel)
     {
         var email = request.Email.Trim().ToLowerInvariant();
+        await ValidarCodigoAsync(email, request.Codigo);
         if (await usuarios.BuscarPorEmailAsync(email) is not null)
         {
             throw new ConflitoException("E-mail já cadastrado.");
@@ -23,7 +42,6 @@ public class AuthService(IUsuarioRepository usuarios, TokenService tokens, IPass
             Telefone = request.Telefone,
             Papel = papel
         };
-        usuario.SenhaHash = hasher.HashPassword(usuario, request.Senha);
         await usuarios.AdicionarAsync(usuario);
 
         return SessaoResponse.De(usuario, tokens.Gerar(usuario));
@@ -33,11 +51,23 @@ public class AuthService(IUsuarioRepository usuarios, TokenService tokens, IPass
     {
         var email = request.Email.Trim().ToLowerInvariant();
         var usuario = await usuarios.BuscarPorEmailAsync(email);
-        if (usuario is null || usuario.Papel != papel || hasher.VerifyHashedPassword(usuario, usuario.SenhaHash, request.Senha) == PasswordVerificationResult.Failed)
+        if (usuario is null || usuario.Papel != papel)
         {
-            throw new NaoAutorizadoException("E-mail ou senha inválidos.");
+            throw new NaoAutorizadoException("E-mail ou código inválidos.");
         }
 
+        await ValidarCodigoAsync(email, request.Codigo);
+
         return SessaoResponse.De(usuario, tokens.Gerar(usuario));
+    }
+
+    private async Task ValidarCodigoAsync(string email, string codigo)
+    {
+        if (!await codigos.ExisteValidoAsync(email, codigo, DateTime.UtcNow))
+        {
+            throw new NaoAutorizadoException("E-mail ou código inválidos.");
+        }
+
+        await codigos.RemoverDoEmailAsync(email);
     }
 }

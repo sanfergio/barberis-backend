@@ -40,19 +40,19 @@ Preencha as variáveis:
 
 - `DATABASE_URL`: connection string PostgreSQL do Neon (use a versão pooled, com `-pooler` no host). Se estiver vazia ou ausente, a API usa o SQLite local.
 - `Jwt__Chave`: chave de assinatura do JWT, com pelo menos 32 caracteres.
-- `Barbeiro__Email` e `Barbeiro__Senha`: credenciais do barbeiro criado no primeiro start.
+- `EmailJs__ServiceId`, `EmailJs__TemplateId`, `EmailJs__PublicKey` e `EmailJs__PrivateKey`: credenciais do EmailJS, usadas para enviar o código de 4 dígitos no login e no cadastro. O template precisa das variáveis `{{to_email}}` e `{{codigo}}`, e a opção de acesso à API para aplicações não-browser deve estar ativada.
 
 ## Banco de dados
 
 Com `DATABASE_URL` definida, a API conecta no PostgreSQL do Neon e cria as tabelas no primeiro start. Sem ela, usa o arquivo SQLite `Barbershop.Api/barbershop.db`, criado automaticamente, e para zerar os dados basta apagar esse arquivo.
 
-O barbeiro inicial é criado no start a partir de `Barbeiro__Email` e `Barbeiro__Senha`.
+Não há senha: o login e o cadastro são feitos por e-mail, com um código de 4 dígitos válido por 10 minutos (`POST /api/auth/codigo`).
 
 ## Configuração
 
 | Arquivo | Para que serve |
 | --- | --- |
-| `Barbershop.Api/.env` | Variáveis de ambiente locais: `DATABASE_URL`, `Jwt__Chave`, `Barbeiro__Email`, `Barbeiro__Senha` (não versionado) |
+| `Barbershop.Api/.env` | Variáveis de ambiente locais: `DATABASE_URL`, `Jwt__Chave`, `EmailJs__*` (não versionado) |
 | `Barbershop.Api/.env.example` | Modelo do `.env`, só com os nomes das variáveis |
 | `Barbershop.Api/appsettings.json` | Connection string do SQLite (`ConnectionStrings:DefaultConnection`), fuso horário e emissor/audiência do JWT |
 | `Barbershop.Api/Properties/launchSettings.json` | Porta usada pelo perfil `http` (`5000`) |

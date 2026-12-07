@@ -11,11 +11,26 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     private readonly HttpClient _cliente = factory.ClienteAsync().GetAwaiter().GetResult();
 
     [Fact]
-    public async Task Login_SenhaInvalida_Retorna401()
+    public async Task Login_CodigoInvalido_Retorna401()
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, BarbeariaWebApplicationFactory.EmailBarbeiro);
+        var codigoErrado = ((int.Parse(codigo) + 1) % 10000).ToString("D4");
 
-        var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, "senha-errada"));
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigoErrado));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Cadastro_CodigoInvalido_Retorna401()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, email);
+        var codigoErrado = ((int.Parse(codigo) + 1) % 10000).ToString("D4");
+
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoErrado));
 
         Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
     }
@@ -25,9 +40,11 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
         var email = $"{Guid.NewGuid():N}@teste.com";
-        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", "senha-cliente-123"));
+        var codigoCadastro = await factory.SolicitarCodigoAsync(anonimo, email);
+        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoCadastro));
+        var codigoLogin = await factory.SolicitarCodigoAsync(anonimo, email);
 
-        var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, "senha-cliente-123"));
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, codigoLogin));
 
         Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
     }

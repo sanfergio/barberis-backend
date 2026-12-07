@@ -11,6 +11,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Agendamento> Agendamentos => Set<Agendamento>();
     public DbSet<BloqueioHorario> BloqueiosHorario => Set<BloqueioHorario>();
     public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<CodigoAutenticacao> CodigosAutenticacao => Set<CodigoAutenticacao>();
     public DbSet<ImagemBarbearia> ImagensBarbearia => Set<ImagemBarbearia>();
     public DbSet<PacoteItem> PacoteItens => Set<PacoteItem>();
     public DbSet<AgendamentoItem> AgendamentoItens => Set<AgendamentoItem>();
@@ -51,5 +52,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<Barbearia>()
             .HasIndex(b => b.Nickname)
             .IsUnique();
+
+        modelBuilder.Entity<CodigoAutenticacao>()
+            .HasIndex(c => c.Email);
     }
 }

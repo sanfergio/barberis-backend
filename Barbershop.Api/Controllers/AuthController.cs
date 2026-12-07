@@ -9,6 +9,13 @@ namespace Barbershop.Api.Controllers;
 [Route("api/auth")]
 public class AuthController(AuthService auth) : ControllerBase
 {
+    [HttpPost("codigo")]
+    public async Task<IActionResult> SolicitarCodigo(SolicitarCodigoRequest request)
+    {
+        await auth.SolicitarCodigoAsync(request.Email);
+        return Accepted();
+    }
+
     [HttpPost("barbeiro/cadastro")]
     public Task<IActionResult> CadastrarBarbeiro(CadastroRequest request) => Cadastrar(request, Papeis.Barbeiro);
 

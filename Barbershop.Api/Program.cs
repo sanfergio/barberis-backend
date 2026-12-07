@@ -5,7 +5,6 @@ using Barbershop.Api.Repositories;
 using Barbershop.Api.Services;
 using DotNetEnv;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -61,6 +60,7 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 });
 builder.Services.AddSingleton(_ => TimeZoneInfo.FindSystemTimeZoneById(builder.Configuration["Barbershop:TimeZone"]!));
 builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+builder.Services.AddScoped<ICodigoAutenticacaoRepository, CodigoAutenticacaoRepository>();
 builder.Services.AddScoped<IBarbeariaRepository, BarbeariaRepository>();
 builder.Services.AddScoped<IProfissionalRepository, ProfissionalRepository>();
 builder.Services.AddScoped<IServicoRepository, ServicoRepository>();
@@ -71,9 +71,8 @@ builder.Services.AddScoped<AgendaBarbeiroService>();
 builder.Services.AddScoped<BarbeariaService>();
 builder.Services.AddScoped<ServicoService>();
 builder.Services.AddScoped<AuthService>();
+builder.Services.AddHttpClient<IEmailService, EmailJsService>();
 builder.Services.AddSingleton<TokenService>();
-builder.Services.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
-builder.Services.AddScoped<IUsuarioSeed, UsuarioSeed>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -96,7 +95,6 @@ using (var escopo = app.Services.CreateScope())
 {
     var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.EnsureCreated();
-    await escopo.ServiceProvider.GetRequiredService<IUsuarioSeed>().GarantirBarbeiroAsync();
 }
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();

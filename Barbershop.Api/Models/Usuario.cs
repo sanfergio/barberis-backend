@@ -12,6 +12,5 @@ public class Usuario
     public string Nome { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? Telefone { get; set; }
-    public string SenhaHash { get; set; } = string.Empty;
     public string Papel { get; set; } = Papeis.Cliente;
 }

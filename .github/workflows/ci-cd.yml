@@ -47,7 +47,6 @@ jobs:
         run: |
           docker run -d --name api -p 8080:8080 \
             -e Jwt__Chave=ci-chave-jwt-com-pelo-menos-32-caracteres \
-            -e Barbeiro__Senha=ci-senha-barbeiro \
             barberis-backend:${{ github.sha }}
           for i in $(seq 1 30); do
             if curl -fsS http://localhost:8080/swagger/index.html > /dev/null; then
