@@ -174,6 +174,32 @@ public class AgendamentosTests(BarbeariaWebApplicationFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task AgendaDoParceiro_ExibeCanceladosRemarcadosENovoHorario()
+    {
+        var servicoId = await _barbeiro.CriarServicoAsync(30);
+        var cancelado = await (await _cliente.AgendarAsync(servicoId, "2027-03-16T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        var antigo = await (await _cliente.AgendarAsync(servicoId, "2027-03-16T11:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+
+        Assert.Equal(HttpStatusCode.OK, (await _cliente.PostAsJsonAsync($"/api/agendamentos/{cancelado!.Id}/cancelar", new CancelarAgendamentoRequest("(11) 99999-0000"))).StatusCode);
+        var resposta = await _cliente.PostAsJsonAsync($"/api/agendamentos/{antigo!.Id}/remarcar", new RemarcarAgendamentoRequest("(11) 99999-0000", DateTime.Parse("2027-03-16T14:00:00")));
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var novo = await resposta.Content.ReadFromJsonAsync<AgendamentoResponse>();
+
+        foreach (var rota in new[] { "/api/agenda", "/api/agenda/semana" })
+        {
+            var lista = await _barbeiro.GetFromJsonAsync<List<AgendamentoResponse>>($"{rota}?profissionalId={BarbeariaWebApplicationFactory.ProfissionalSeedId}&data=2027-03-16");
+            Assert.Contains(lista!, a => a.Id == cancelado.Id && a.Status == "cancelado");
+            Assert.Contains(lista!, a => a.Id == antigo.Id && a.Status == "remarcado");
+            Assert.Contains(lista!, a => a.Id == novo!.Id && a.Status == "confirmado");
+        }
+
+        var horarios = await _cliente.GetFromJsonAsync<List<DateTimeOffset>>($"/api/horarios-disponiveis?profissionalId={BarbeariaWebApplicationFactory.ProfissionalSeedId}&data=2027-03-16&servicoIds={servicoId}");
+        Assert.Contains(horarios!, h => h.Hour == 10);
+        Assert.Contains(horarios!, h => h.Hour == 11);
+        Assert.DoesNotContain(horarios!, h => h.Hour == 14 && h.Minute == 0);
+    }
+
+    [Fact]
     public async Task RemarcarAgendamento_HorarioOcupado_Retorna409()
     {
         var servicoId = await _barbeiro.CriarServicoAsync();

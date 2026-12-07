@@ -45,6 +45,8 @@ Preencha as variáveis:
 
 O parceiro consulta suas notificações em `GET /api/notificacoes` e as marca como lidas em `POST /api/notificacoes/{id}/lida`. O fluxo autenticado `GET /api/notificacoes/fluxo` informa atualizações em tempo real sem incluir dados pessoais; a caixa é consultada novamente após cada evento e reconexão. `GET /api/notificacoes/lembretes` lista os agendamentos confirmados das próximas 24 horas; `GET /api/agenda/lembretes` continua disponível para compatibilidade.
 
+A agenda do parceiro mostra os agendamentos confirmados, cancelados e remarcados nas visões diária e semanal. Apenas os confirmados ocupam horários.
+
 Confirmação, cancelamento e remarcação são registrados na mesma transação que o agendamento. O worker é acionado após a alteração e envia e-mails separadamente ao cliente e ao parceiro, com nova tentativa periódica em caso de falha. O lembrete anterior ao horário continua sendo enviado ao cliente nas 24 horas anteriores. A aceitação pelo EmailJS não comprova entrega; uma falha depois da aceitação pode causar duplicação. Agendamentos antigos sem cliente vinculado não possuem destinatário de e-mail do cliente e são registrados no log.
 
 O fluxo usa conexões HTTP contínuas e atualiza imediatamente conexões na mesma instância da API. Com múltiplas instâncias, clientes sincronizam também a cada 15 segundos; a lista persistida é recuperada após reconexão. O proxy deve encaminhar `/api/notificacoes/fluxo` sem armazenar ou interromper o streaming. Verifique o comportamento do rewrite no Render após o deploy.

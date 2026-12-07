@@ -22,6 +22,11 @@ public class AgendaRepository(AppDbContext db) : IAgendaRepository
             .Where(a => a.ProfissionalId == profissionalId && a.Status == StatusAgendamento.Confirmado)
             .ToListAsync();
 
+    public Task<List<Agendamento>> ListarDoProfissionalAsync(int profissionalId) =>
+        IncluirAgendamento(db.Agendamentos)
+            .Where(a => a.ProfissionalId == profissionalId)
+            .ToListAsync();
+
     public Task<List<Agendamento>> ListarConfirmadosDoDonoAsync(int donoId, CancellationToken cancellationToken) =>
         IncluirAgendamento(db.Agendamentos)
             .Include(a => a.Profissional.Barbearia)

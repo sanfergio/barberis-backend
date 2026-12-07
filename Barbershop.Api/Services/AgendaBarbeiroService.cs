@@ -12,7 +12,7 @@ public class AgendaBarbeiroService(IProfissionalRepository profissionais, IAgend
         await VerificarDonoAsync(profissionalId, donoId);
 
         var (inicio, fim) = agenda.IntervaloDoDia(data);
-        var agendamentos = await agendas.ListarConfirmadosDoProfissionalAsync(profissionalId);
+        var agendamentos = await agendas.ListarDoProfissionalAsync(profissionalId);
 
         return agendamentos
             .Where(a => a.DataHoraInicio >= inicio && a.DataHoraInicio < fim)
@@ -28,7 +28,7 @@ public class AgendaBarbeiroService(IProfissionalRepository profissionais, IAgend
         var inicioSemana = data.AddDays(-(((int)data.DayOfWeek + 6) % 7));
         var (inicio, _) = agenda.IntervaloDoDia(inicioSemana);
         var (_, fim) = agenda.IntervaloDoDia(inicioSemana.AddDays(7));
-        var agendamentos = await agendas.ListarConfirmadosDoProfissionalAsync(profissionalId);
+        var agendamentos = await agendas.ListarDoProfissionalAsync(profissionalId);
 
         return agendamentos
             .Where(a => a.DataHoraInicio >= inicio && a.DataHoraInicio < fim)
