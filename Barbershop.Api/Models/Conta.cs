@@ -28,4 +28,6 @@ public class Cliente : IConta
     public string Nome { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string? Telefone { get; set; }
+    public DateTimeOffset? TermosAceitosEmUtc { get; set; }
+    public string? VersaoTermosAceitos { get; set; }
 }

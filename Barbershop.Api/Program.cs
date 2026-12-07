@@ -100,6 +100,8 @@ builder.Services.AddScoped<IAgendaRepository, AgendaRepository>();
 builder.Services.AddScoped<AgendaService>();
 builder.Services.AddScoped<AgendamentoService>();
 builder.Services.AddScoped<AgendaBarbeiroService>();
+builder.Services.AddScoped<LembreteAgendamentoService>();
+builder.Services.AddHostedService<LembreteAgendamentoWorker>();
 builder.Services.AddScoped<BarbeariaService>();
 builder.Services.AddScoped<ServicoService>();
 builder.Services.AddScoped<IImagemStorage, ImagemStorage>();

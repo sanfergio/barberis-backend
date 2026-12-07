@@ -7,6 +7,21 @@ namespace Barbershop.Api.Services;
 
 public class AgendaBarbeiroService(IProfissionalRepository profissionais, IAgendaRepository agendas, AgendaService agenda)
 {
+    public async Task<List<LembreteParceiroResponse>> ListarLembretesAsync(int donoId, CancellationToken cancellationToken)
+    {
+        var agora = DateTimeOffset.UtcNow;
+        var agendamentos = await agendas.ListarConfirmadosDoDonoAsync(donoId, cancellationToken);
+        return agendamentos
+            .Where(a => a.DataHoraInicio > agora && a.DataHoraInicio <= agora.AddHours(24))
+            .OrderBy(a => a.DataHoraInicio)
+            .Select(a => new LembreteParceiroResponse(
+                a.Id, a.Profissional.Barbearia.Nome, a.ClienteNome, a.Profissional.Nome,
+                a.Itens.Select(i => i.Nome).ToList(),
+                TimeZoneInfo.ConvertTime(a.DataHoraInicio, agenda.Fuso),
+                a.LembreteEnviadoEmUtc != null))
+            .ToList();
+    }
+
     public async Task<List<AgendamentoResponse>> ListarDoDiaAsync(int profissionalId, DateOnly data, int donoId)
     {
         await VerificarDonoAsync(profissionalId, donoId);
@@ -21,11 +36,43 @@ public class AgendaBarbeiroService(IProfissionalRepository profissionais, IAgend
             .ToList();
     }
 
+    public async Task<List<AgendamentoResponse>> ListarDaSemanaAsync(int profissionalId, DateOnly data, int donoId)
+    {
+        await VerificarDonoAsync(profissionalId, donoId);
+
+        var inicioSemana = data.AddDays(-(((int)data.DayOfWeek + 6) % 7));
+        var (inicio, _) = agenda.IntervaloDoDia(inicioSemana);
+        var (_, fim) = agenda.IntervaloDoDia(inicioSemana.AddDays(7));
+        var agendamentos = await agendas.ListarConfirmadosDoProfissionalAsync(profissionalId);
+
+        return agendamentos
+            .Where(a => a.DataHoraInicio >= inicio && a.DataHoraInicio < fim)
+            .OrderBy(a => a.DataHoraInicio)
+            .Select(a => AgendamentoResponse.De(a, agenda.Fuso))
+            .ToList();
+    }
+
     public async Task<List<BloqueioResponse>> ListarBloqueiosAsync(int profissionalId, DateOnly data, int donoId)
     {
         await VerificarDonoAsync(profissionalId, donoId);
 
         var (inicio, fim) = agenda.IntervaloDoDia(data);
+        var bloqueios = await agendas.ListarBloqueiosDoProfissionalAsync(profissionalId);
+
+        return bloqueios
+            .Where(b => b.DataHoraInicio < fim && b.DataHoraFim > inicio)
+            .OrderBy(b => b.DataHoraInicio)
+            .Select(b => BloqueioResponse.De(b, agenda.Fuso))
+            .ToList();
+    }
+
+    public async Task<List<BloqueioResponse>> ListarBloqueiosDaSemanaAsync(int profissionalId, DateOnly data, int donoId)
+    {
+        await VerificarDonoAsync(profissionalId, donoId);
+
+        var inicioSemana = data.AddDays(-(((int)data.DayOfWeek + 6) % 7));
+        var (inicio, _) = agenda.IntervaloDoDia(inicioSemana);
+        var (_, fim) = agenda.IntervaloDoDia(inicioSemana.AddDays(7));
         var bloqueios = await agendas.ListarBloqueiosDoProfissionalAsync(profissionalId);
 
         return bloqueios

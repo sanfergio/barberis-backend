@@ -10,7 +10,8 @@ public class AgendamentoService(
     IBarbeariaRepository barbearias,
     IProfissionalRepository profissionais,
     IServicoRepository servicos,
-    AgendaService agenda)
+    AgendaService agenda,
+    ILogger<AgendamentoService> logger)
 {
     private const string HorarioOcupado = "Horário já ocupado.";
 
@@ -82,6 +83,10 @@ public class AgendamentoService(
 
         var agendamento = await BuscarDoClienteAsync(id, telefoneDoToken);
         agendamento.Status = StatusAgendamento.Cancelado;
+        if (agendamento.ClienteId != null)
+            agendas.AdicionarNotificacao(new NotificacaoAgendamento { AgendamentoId = agendamento.Id, Tipo = StatusAgendamento.Cancelado });
+        else
+            logger.LogWarning("Agendamento {AgendamentoId} cancelado sem cliente vinculado para notificação por e-mail.", agendamento.Id);
         await agendas.SalvarAsync();
 
         return AgendamentoResponse.De(agendamento, agenda.Fuso);
@@ -125,6 +130,18 @@ public class AgendamentoService(
                 CriadoEm = DateTimeOffset.UtcNow
             };
             await SalvarNovoAsync(agendamento);
+            if (antigo.ClienteId != null)
+            {
+                agendas.AdicionarNotificacao(new NotificacaoAgendamento
+                {
+                    AgendamentoId = antigo.Id,
+                    NovoAgendamentoId = agendamento.Id,
+                    Tipo = StatusAgendamento.Remarcado
+                });
+                await agendas.SalvarAsync();
+            }
+            else
+                logger.LogWarning("Agendamento {AgendamentoId} remarcado sem cliente vinculado para notificação por e-mail.", antigo.Id);
             return agendamento;
         });
 

@@ -7,9 +7,11 @@ public interface IAgendaRepository
     Task<List<Agendamento>> ListarConfirmadosDoClienteAsync(string telefone);
     Task<Agendamento?> BuscarConfirmadoDoClienteAsync(int id, string telefone);
     Task<List<Agendamento>> ListarConfirmadosDoProfissionalAsync(int profissionalId);
+    Task<List<Agendamento>> ListarConfirmadosDoDonoAsync(int donoId, CancellationToken cancellationToken);
     Task<List<BloqueioHorario>> ListarBloqueiosDoProfissionalAsync(int profissionalId);
     Task<BloqueioHorario?> BuscarBloqueioAsync(int id);
     Task AdicionarAgendamentoAsync(Agendamento agendamento);
+    void AdicionarNotificacao(NotificacaoAgendamento notificacao);
     Task AdicionarBloqueioAsync(BloqueioHorario bloqueio);
     Task RemoverBloqueioAsync(BloqueioHorario bloqueio);
     Task SalvarAsync();

@@ -24,6 +24,7 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
     private readonly string _arquivo = Path.Combine(Path.GetTempPath(), $"barbershop-{Guid.NewGuid():N}.db");
 
     public ConcurrentDictionary<string, string> Codigos { get; } = new();
+    public ConcurrentBag<LembreteEmail> Lembretes { get; } = [];
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -32,7 +33,7 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IEmailService>();
-            services.AddSingleton<IEmailService>(new EmailFalsoService(Codigos));
+            services.AddSingleton<IEmailService>(new EmailFalsoService(Codigos, Lembretes));
             services.RemoveAll<IEnderecoService>();
             services.AddSingleton<IEnderecoService>(new EnderecoService(new HttpClient(new ViaCepFalsoHandler()), Microsoft.Extensions.Logging.Abstractions.NullLogger<EnderecoService>.Instance));
             services.RemoveAll<IImagemStorage>();
@@ -132,11 +133,19 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
     }
 }
 
-public class EmailFalsoService(ConcurrentDictionary<string, string> codigos) : IEmailService
+public class EmailFalsoService(
+    ConcurrentDictionary<string, string> codigos,
+    ConcurrentBag<LembreteEmail> lembretes) : IEmailService
 {
     public Task EnviarCodigoAsync(string email, string codigo)
     {
         codigos[email] = codigo;
+        return Task.CompletedTask;
+    }
+
+    public Task EnviarLembreteAsync(LembreteEmail lembrete)
+    {
+        lembretes.Add(lembrete);
         return Task.CompletedTask;
     }
 }
@@ -153,12 +162,12 @@ public static class ClienteApiExtensions
         return ComToken(client, (await resposta.Content.ReadFromJsonAsync<SessaoResponse>())!.Token);
     }
 
-    public static async Task<HttpClient> ClienteAsync(this BarbeariaWebApplicationFactory factory, string telefone = "(11) 99999-0000")
+    public static async Task<HttpClient> ClienteAsync(this BarbeariaWebApplicationFactory factory, string telefone = "(11) 99999-0000", string? email = null)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions());
-        var email = $"{Guid.NewGuid():N}@teste.com";
+        email ??= $"{Guid.NewGuid():N}@teste.com";
         var codigo = await factory.SolicitarCodigoAsync(client, email, "cliente/cadastro");
-        var resposta = await client.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, telefone, codigo));
+        var resposta = await client.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, telefone, codigo, "1.0"));
         resposta.EnsureSuccessStatusCode();
         return ComToken(client, (await resposta.Content.ReadFromJsonAsync<SessaoResponse>())!.Token);
     }

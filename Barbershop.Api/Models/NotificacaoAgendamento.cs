@@ -1,0 +1,13 @@
+namespace Barbershop.Api.Models;
+
+public class NotificacaoAgendamento
+{
+    public int Id { get; set; }
+    public int AgendamentoId { get; set; }
+    public Agendamento Agendamento { get; set; } = null!;
+    public int? NovoAgendamentoId { get; set; }
+    public Agendamento? NovoAgendamento { get; set; }
+    public string Tipo { get; set; } = string.Empty;
+    public DateTimeOffset? EnviadoEmUtc { get; set; }
+    public DateTimeOffset? ReservadoAteUtc { get; set; }
+}

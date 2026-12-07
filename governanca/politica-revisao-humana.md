@@ -13,7 +13,7 @@ Esta política define quais automações exigem decisão humana antes de chegar 
 
 | Automação | Gate humano | Quem aprova | Evidência exigida |
 |---|---|---|---|
-| Deploy de qualquer ambiente (ainda não automatizado; destino em aberto) | Aprovação do ambiente `producao` quando existir | Mantenedor do projeto | Pipeline verde e descrição do PR |
+| Autodeploy do Render após a pipeline (configuração externa aos workflows) | Revisão do PR e checks verdes antes do merge; confirmar que as proteções do branch e do Render atendem a esse gate | Mantenedor do projeto | Pipeline verde, PR aprovado e configuração de produção revisada |
 | Publicação do app na loja | Manual, fora do pipeline | Mantenedor com a chave de assinatura | APK de release testado em dispositivo |
 | Alteração de schema do banco | Revisão obrigatória do script de migration | Dono do backend | Script revisado e backup do banco antes de aplicar |
 | Alteração de autenticação (JWT, senha, papéis) | Revisão por segundo revisor | Segundo desenvolvedor | Checklist de segurança preenchido no PR |

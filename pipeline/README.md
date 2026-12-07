@@ -21,7 +21,7 @@ Este diretório documenta o que cada etapa verifica. A configuração executáve
 |---|---|---|
 | `dotnet restore` | Dependências NuGet resolvem | Sim |
 | `dotnet build -c Release` | O código compila sem erro | Sim |
-| `dotnet test` | Os 35 testes de serviços, autenticação, barbearias, agendamentos e bloqueios passam | Sim |
+| `dotnet test` | Suíte de testes de serviços, autenticação, barbearias, agendamentos, bloqueios, agenda semanal e lembretes | Sim |
 | `dotnet list package --vulnerable` | Pacotes NuGet com vulnerabilidades conhecidas | Não (informativo) |
 | `docker build --target test` | Executa `dotnet test` dentro do container de build | Sim |
 | `docker build` | Gera a imagem (ASP.NET 10, porta 8080, usuário não root) | Sim |
@@ -52,15 +52,15 @@ A publicação na loja não é automatizada. Ela exige chave de assinatura guard
 
 ## Deploy
 
-Não há deploy automatizado no momento. Os containers são construídos e testados no pipeline, mas não são publicados em nenhum ambiente. O banco continua sendo SQLite local. A decisão sobre o destino de hospedagem fica em aberto.
+Os workflows não contêm uma etapa de deploy. Segundo a configuração informada pelo responsável do projeto, os serviços do Render fazem autodeploy depois que a pipeline passa. Essa configuração está fora destes arquivos e não foi verificada diretamente no painel do Render; portanto, o pipeline localmente documenta build, testes e containers, enquanto o autodeploy depende da configuração externa do Render.
 
 ## Segredos e variáveis
 
-Não são usados segredos nem variáveis no pipeline. Os testes do container recebem um valor fictício de `Jwt__Chave` apenas para o smoke test. Em execução real, esse valor deve vir de variável de ambiente, nunca gravado na imagem.
+Os testes do container recebem um valor fictício de `Jwt__Chave` apenas para o smoke test. Credenciais de runtime, como `DATABASE_URL`, JWT e EmailJS, devem ser configuradas no ambiente do serviço hospedado e não gravadas no repositório ou na imagem.
 
 ## Limitações conhecidas
 
-- Os workflows não foram executados localmente. Foram validados apenas quanto à sintaxe YAML. O resultado real depende da primeira execução no GitHub Actions.
-- Docker, Node.js e Flutter não estão instalados no ambiente de desenvolvimento. Os Dockerfiles do frontend e do mobile não foram construídos localmente. O backend foi validado com `dotnet test` (35 testes), mas a imagem Docker não foi construída.
-- O backend usa SQLite local com `EnsureCreated`. Dentro do container o arquivo fica em `/app/data`, declarado como volume. Sem deploy, o risco de perda de dados fica restrito ao ambiente local (risco R03 em `governanca/avaliacao-riscos.md`).
+- O resultado dos workflows deve ser confirmado no GitHub Actions; a execução local não substitui essa evidência.
+- Na validação local de 7/12/2026, 58 testes do backend e 55 testes do frontend passaram. O build de produção do frontend também passou com a otimização de fontes externas desativada; Docker e Flutter não foram validados localmente.
+- O backend usa SQLite local com `EnsureCreated`; em produção depende da configuração externa de `DATABASE_URL`. `EnsureCreated` não atualiza bancos existentes, que precisam dos scripts de schema descritos no README do backend.
 - O frontend espera o backend em `BACKEND_URL` (padrão `http://backend:8080`). Essa variável deve apontar para a API em cada ambiente em que o container for executado.

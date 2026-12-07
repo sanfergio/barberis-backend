@@ -61,4 +61,17 @@ public class BloqueiosTests(BarbeariaWebApplicationFactory factory) : IClassFixt
         Assert.Equal(HttpStatusCode.NoContent, remocao.StatusCode);
         Assert.Contains("15:00", horarios!.Select(h => h.ToString("HH:mm")));
     }
+
+    [Fact]
+    public async Task ListarBloqueiosSemana_IncluiBloqueiosDosSeteDias()
+    {
+        var criado = await _barbeiro.PostAsJsonAsync("/api/agenda/bloqueios",
+            new { profissionalId = BarbeariaWebApplicationFactory.ProfissionalSeedId, dataHoraInicio = "2027-01-20T15:00:00", dataHoraFim = "2027-01-20T16:00:00", motivo = "Compromisso" });
+
+        var resposta = await _barbeiro.GetFromJsonAsync<List<BloqueioResponse>>(
+            "/api/agenda/bloqueios/semana?profissionalId=1&data=2027-01-19");
+
+        Assert.Equal(HttpStatusCode.Created, criado.StatusCode);
+        Assert.Contains(resposta!, bloqueio => bloqueio.Motivo == "Compromisso");
+    }
 }

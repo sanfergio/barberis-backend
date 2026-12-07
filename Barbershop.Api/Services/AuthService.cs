@@ -13,6 +13,7 @@ public class AuthService(
     TokenService tokens)
 {
     private const int MaxTentativasCodigo = 5;
+    private const string VersaoTermosAtual = "1.0";
 
     public async Task SolicitarCodigoCadastroAsync(string email, string papel)
     {
@@ -40,6 +41,10 @@ public class AuthService(
     {
         var email = Normalizar(request.Email);
         await ValidarCodigoAsync(email, request.Codigo, papel);
+        if (papel == Papeis.Cliente && request.VersaoTermos != VersaoTermosAtual)
+        {
+            throw new ValidacaoException("Aceite os termos de uso vigentes para criar a conta.");
+        }
         if (await BuscarContaAsync(email, papel) is not null)
         {
             throw new ConflitoException("E-mail já cadastrado.");
@@ -81,7 +86,14 @@ public class AuthService(
             return barbeiro;
         }
 
-        var cliente = new Cliente { Nome = request.Nome, Email = email, Telefone = request.Telefone };
+        var cliente = new Cliente
+        {
+            Nome = request.Nome,
+            Email = email,
+            Telefone = request.Telefone,
+            TermosAceitosEmUtc = DateTimeOffset.UtcNow,
+            VersaoTermosAceitos = request.VersaoTermos
+        };
         await clientes.AdicionarAsync(cliente);
         return cliente;
     }

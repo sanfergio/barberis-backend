@@ -13,6 +13,8 @@ public class Agendamento
     public DateTimeOffset DataHoraFim { get; set; }
     public string Status { get; set; } = StatusAgendamento.Confirmado;
     public DateTimeOffset CriadoEm { get; set; }
+    public DateTimeOffset? LembreteEnviadoEmUtc { get; set; }
+    public DateTimeOffset? LembreteReservadoAteUtc { get; set; }
 }
 
 public static class StatusAgendamento

@@ -80,7 +80,7 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
         var email = $"{Guid.NewGuid():N}@teste.com";
         var codigoCadastro = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
-        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoCadastro));
+        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoCadastro, "1.0"));
         var codigoLogin = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/login");
 
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, codigoLogin));
@@ -106,11 +106,45 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
         var email = $"{Guid.NewGuid():N}@teste.com";
         var codigo = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
-        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigo));
+        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigo, "1.0"));
 
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro/codigo", new SolicitarCodigoRequest(email));
 
         Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task CadastroCliente_SemAceiteDosTermos_Retorna400()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
+
+        var resposta = await anonimo.PostAsJsonAsync(
+            "/api/auth/cliente/cadastro",
+            new CadastroRequest("Cliente", email, "(11) 98888-0000", codigo));
+
+        Assert.Equal(HttpStatusCode.BadRequest, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task CadastroCliente_ComAceiteDosTermos_RegistraVersaoEData()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
+        var antes = DateTimeOffset.UtcNow;
+
+        var resposta = await anonimo.PostAsJsonAsync(
+            "/api/auth/cliente/cadastro",
+            new CadastroRequest("Cliente", email, "(11) 98888-0000", codigo, "1.0"));
+
+        Assert.Equal(HttpStatusCode.Created, resposta.StatusCode);
+        using var escopo = factory.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+        var cliente = await db.Clientes.SingleAsync(c => c.Email == email);
+        Assert.Equal("1.0", cliente.VersaoTermosAceitos);
+        Assert.InRange(cliente.TermosAceitosEmUtc!.Value, antes, DateTimeOffset.UtcNow);
     }
 
     [Fact]

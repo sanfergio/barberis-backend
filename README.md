@@ -40,7 +40,12 @@ Preencha as variáveis:
 
 - `DATABASE_URL`: connection string PostgreSQL do Neon (use a versão pooled, com `-pooler` no host). Se estiver vazia ou ausente, a API usa o SQLite local.
 - `Jwt__Chave`: chave de assinatura do JWT, com pelo menos 32 caracteres.
-- `EmailJs__ServiceId`, `EmailJs__TemplateId`, `EmailJs__PublicKey` e `EmailJs__PrivateKey`: credenciais do EmailJS, usadas para enviar o código de 4 dígitos no login e no cadastro. O template precisa das variáveis `{{to_email}}` e `{{codigo}}`, e a opção de acesso à API para aplicações não-browser deve estar ativada.
+- `EmailJs__ServiceId`, `EmailJs__TemplateId`, `EmailJs__PublicKey` e `EmailJs__PrivateKey`: credenciais do EmailJS, usadas para enviar o código de 4 dígitos no login e no cadastro. O template usa `{{email}}` como destinatário e `{{passcode}}` para o código; a opção de acesso à API para aplicações não-browser deve estar ativada.
+- `EmailJs__ReminderTemplateId=template_kouycqj`: template do EmailJS para lembretes, cancelamentos e remarcações, com destino `{{email}}` e variáveis `{{titulo}}`, `{{mensagem}}`, `{{nome_cliente}}`, `{{nome_barbearia}}`, `{{nome_profissional}}`, `{{data_hora}}`, `{{data_hora_anterior}}` e `{{servicos}}`. Copie `email/lembrete-agendamento.html` para o conteúdo HTML do template no painel do EmailJS e configure o destinatário como `{{email}}`. Configure também o assunto com `{{titulo}}`.
+
+O parceiro pode consultar `GET /api/agenda/lembretes` para visualizar agendamentos confirmados das próximas 24 horas e o registro de envio de e-mail. A lista é limitada às suas próprias barbearias e não confirma a entrega na caixa postal.
+
+O worker verifica a cada cinco minutos os lembretes de agendamentos confirmados nas próximas 24 horas e as notificações de cancelamento e remarcação pendentes. Essas alterações são registradas junto com o agendamento e o envio é tentado novamente em caso de falha; se houver falha após a aceitação pelo EmailJS, pode ocorrer envio duplicado. Agendamentos antigos sem cliente vinculado não possuem destinatário de e-mail e são registrados no log. O painel de lembretes continua exibindo apenas os agendamentos confirmados.
 - `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3` e `AWS_REGION`: credenciais e endpoint do Neon Object Storage para a branch usada pelo banco. Em produção, configure essas variáveis no ambiente do backend, sem adicioná-las ao repositório.
 
 O bucket privado `uploads` é declarado em `neon.ts`. Depois de vincular a branch, `neon deploy` o cria e grava as variáveis em `.env.local` na raiz do backend. Ao executar a API na raiz do backend ou em `Barbershop.Api`, apenas as variáveis `AWS_*` desse arquivo são carregadas se ainda não estiverem no ambiente; o `DATABASE_URL` existente não é substituído. Mantenha `.env.local` privado.
@@ -70,6 +75,8 @@ Em bancos existentes, aplique `sql/status-anuncio.sql` no PostgreSQL ou `sql/sta
 Avaliações são públicas em `GET /api/barbearias/{id}/avaliacoes` e podem ser criadas por clientes autenticados em `POST` na mesma rota, com `profissionalId` de um barbeiro ativo da barbearia, `nota` de 1 a 5 e `comentario` de até 500 caracteres. As chaves estrangeiras vinculam cada avaliação ao cliente, à barbearia e ao profissional dessa barbearia. Apenas anúncios publicados podem receber e exibir avaliações. A busca inclui média e quantidade reais.
 
 Em bancos existentes, a tabela de avaliações deve ser criada antes do deploy deste backend: use `sql/avaliacoes.sql` no PostgreSQL ou `sql/avaliacoes-sqlite.sql` no SQLite. Teste o script correspondente em uma cópia ou branch e faça backup antes de aplicá-lo em produção. Sem essa migração, a busca e as avaliações não funcionarão.
+
+O cadastro de clientes exige o aceite da versão 1.0 dos termos e registra a data/hora UTC e a versão aceita. Em bancos existentes, aplique `sql/aceite-termos-postgres.sql` ou `sql/aceite-termos-sqlite.sql`. Os lembretes precisam de `sql/lembretes-agendamento-postgres.sql` ou `sql/lembretes-agendamento-sqlite.sql`; as notificações de cancelamento e remarcação precisam de `sql/notificacoes-agendamento-postgres.sql` ou `sql/notificacoes-agendamento-sqlite.sql`. Verifique o schema existente antes de aplicar os scripts, teste-os em uma cópia/branch e faça backup antes da implantação.
 
 ## Configuração
 
