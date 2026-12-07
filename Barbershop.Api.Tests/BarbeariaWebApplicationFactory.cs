@@ -9,6 +9,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using System.Collections.Concurrent;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -32,6 +33,9 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:Chave", "chave-de-teste-com-mais-de-32-caracteres");
         builder.ConfigureTestServices(services =>
         {
+            var worker = services.SingleOrDefault(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == typeof(LembreteAgendamentoWorker));
+            if (worker is not null)
+                services.Remove(worker);
             services.RemoveAll<IEmailService>();
             services.AddSingleton<IEmailService>(new EmailFalsoService(Codigos, Lembretes));
             services.RemoveAll<IEnderecoService>();

@@ -15,4 +15,5 @@ public sealed record LembreteEmail(
     string Servicos,
     string Titulo,
     string Mensagem,
-    string DataHoraAnterior);
+    string DataHoraAnterior,
+    string NomeAgendado = "");

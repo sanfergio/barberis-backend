@@ -11,7 +11,6 @@ public interface IAgendaRepository
     Task<List<BloqueioHorario>> ListarBloqueiosDoProfissionalAsync(int profissionalId);
     Task<BloqueioHorario?> BuscarBloqueioAsync(int id);
     Task AdicionarAgendamentoAsync(Agendamento agendamento);
-    void AdicionarNotificacao(NotificacaoAgendamento notificacao);
     Task AdicionarBloqueioAsync(BloqueioHorario bloqueio);
     Task RemoverBloqueioAsync(BloqueioHorario bloqueio);
     Task SalvarAsync();

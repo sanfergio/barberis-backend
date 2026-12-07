@@ -31,8 +31,6 @@ public class AgendaRepository(AppDbContext db) : IAgendaRepository
     public Task<List<BloqueioHorario>> ListarBloqueiosDoProfissionalAsync(int profissionalId) =>
         db.BloqueiosHorario.Where(b => b.ProfissionalId == profissionalId).ToListAsync();
 
-    public void AdicionarNotificacao(NotificacaoAgendamento notificacao) => db.NotificacoesAgendamento.Add(notificacao);
-
     public Task<BloqueioHorario?> BuscarBloqueioAsync(int id) =>
         db.BloqueiosHorario.FirstOrDefaultAsync(b => b.Id == id);
 

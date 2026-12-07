@@ -35,9 +35,12 @@ public class LembreteAgendamentoTests(BarbeariaWebApplicationFactory factory) : 
         await db.SaveChangesAsync();
 
         var resultado = await barbeiro.GetFromJsonAsync<List<LembreteParceiroResponse>>("/api/agenda/lembretes");
+        var novaRota = await barbeiro.GetFromJsonAsync<List<LembreteParceiroResponse>>("/api/notificacoes/lembretes");
         Assert.Contains(resultado!, l => l.Cliente == "Visível" && !l.EmailEnviado);
+        Assert.Contains(novaRota!, l => l.Cliente == "Visível" && !l.EmailEnviado);
         Assert.DoesNotContain(resultado!, l => l.Cliente is "Privado" or "Futuro");
         Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/agenda/lembretes")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/notificacoes/lembretes")).StatusCode);
     }
 
     [Fact]

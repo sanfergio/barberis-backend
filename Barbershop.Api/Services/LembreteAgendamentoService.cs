@@ -83,7 +83,8 @@ public class LembreteAgendamentoService(
 
     private async Task<int> EnviarAlteracoesAsync(CancellationToken cancellationToken)
     {
-        var ids = await db.NotificacoesAgendamento.Where(n => n.EnviadoEmUtc == null)
+        var ids = await db.NotificacoesAgendamento
+            .Where(n => n.EnviadoParceiroEmUtc == null || (n.Agendamento.ClienteId != null && n.EnviadoEmUtc == null))
             .OrderBy(n => n.Id).Select(n => n.Id).ToListAsync(cancellationToken);
         var enviados = 0;
         foreach (var id in ids)
@@ -91,7 +92,7 @@ public class LembreteAgendamentoService(
             var agora = DateTimeOffset.UtcNow;
             var reservadoAte = agora.AddMinutes(10);
             var reservado = await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE \"NotificacoesAgendamento\" SET \"ReservadoAteUtc\" = {reservadoAte} WHERE \"Id\" = {id} AND \"EnviadoEmUtc\" IS NULL AND (\"ReservadoAteUtc\" IS NULL OR \"ReservadoAteUtc\" < {agora})",
+                $"UPDATE \"NotificacoesAgendamento\" SET \"ReservadoAteUtc\" = {reservadoAte} WHERE \"Id\" = {id} AND (\"ReservadoAteUtc\" IS NULL OR \"ReservadoAteUtc\" < {agora})",
                 cancellationToken);
             if (reservado == 0)
                 continue;
@@ -104,27 +105,55 @@ public class LembreteAgendamentoService(
                     .Include(n => n.NovoAgendamento)
                     .SingleAsync(n => n.Id == id, cancellationToken);
                 var antigo = notificacao.Agendamento;
-                var cliente = await db.Clientes.SingleAsync(c => c.Id == antigo.ClienteId, cancellationToken);
                 var remarcado = notificacao.Tipo == StatusAgendamento.Remarcado;
                 if (remarcado && notificacao.NovoAgendamento is null)
                     throw new InvalidOperationException("Agendamento remarcado sem novo horário.");
-                if (!remarcado && notificacao.Tipo != StatusAgendamento.Cancelado)
+                if (!remarcado && notificacao.Tipo != StatusAgendamento.Cancelado && notificacao.Tipo != StatusAgendamento.Confirmado)
                     throw new InvalidOperationException("Tipo de notificação desconhecido.");
 
                 string Formatar(DateTimeOffset data) =>
                     TimeZoneInfo.ConvertTime(data, fuso).ToString("dd/MM/yyyy 'às' HH:mm", CultureInfo.GetCultureInfo("pt-BR"));
-                await email.EnviarLembreteAsync(new LembreteEmail(
-                    cliente.Email, antigo.ClienteNome, antigo.Profissional.Barbearia.Nome,
+                var titulo = notificacao.Tipo switch
+                {
+                    StatusAgendamento.Confirmado => "Agendamento confirmado",
+                    StatusAgendamento.Cancelado => "Agendamento cancelado",
+                    _ => "Agendamento remarcado"
+                };
+                var mensagemCliente = notificacao.Tipo switch
+                {
+                    StatusAgendamento.Confirmado => "Seu agendamento foi confirmado. Confira os detalhes:",
+                    StatusAgendamento.Cancelado => "Seu agendamento foi cancelado. Confira os detalhes:",
+                    _ => "Seu agendamento foi remarcado. Confira o novo horário:"
+                };
+                LembreteEmail CriarEmail(string endereco, string nome, string mensagem) => new(
+                    endereco, nome, antigo.Profissional.Barbearia.Nome,
                     antigo.Profissional.Nome,
                     Formatar(remarcado ? notificacao.NovoAgendamento!.DataHoraInicio : antigo.DataHoraInicio),
                     string.Join(", ", antigo.Itens.Select(i => i.Nome)),
-                    remarcado ? "Agendamento remarcado" : "Agendamento cancelado",
-                    remarcado ? "Seu agendamento foi remarcado. Confira o novo horário:" : "Seu agendamento foi cancelado. Confira os detalhes:",
-                    remarcado ? Formatar(antigo.DataHoraInicio) : ""));
-                notificacao.EnviadoEmUtc = DateTimeOffset.UtcNow;
+                    titulo, mensagem, remarcado ? Formatar(antigo.DataHoraInicio) : "", antigo.ClienteNome);
+
+                if (antigo.ClienteId != null && notificacao.EnviadoEmUtc == null)
+                {
+                    var cliente = await db.Clientes.SingleAsync(c => c.Id == antigo.ClienteId, cancellationToken);
+                    if (await TentarEnviarAsync(CriarEmail(cliente.Email, antigo.ClienteNome, mensagemCliente), id, cancellationToken))
+                    {
+                        notificacao.EnviadoEmUtc = DateTimeOffset.UtcNow;
+                        await db.SaveChangesAsync(cancellationToken);
+                        enviados++;
+                    }
+                }
+                if (notificacao.EnviadoParceiroEmUtc == null)
+                {
+                    var parceiro = await db.Barbeiros.SingleAsync(b => b.Id == antigo.Profissional.Barbearia.BarbeiroId, cancellationToken);
+                    if (await TentarEnviarAsync(CriarEmail(parceiro.Email, parceiro.Nome, "Houve uma atualização na agenda. Confira os detalhes:"), id, cancellationToken))
+                    {
+                        notificacao.EnviadoParceiroEmUtc = DateTimeOffset.UtcNow;
+                        await db.SaveChangesAsync(cancellationToken);
+                        enviados++;
+                    }
+                }
                 notificacao.ReservadoAteUtc = null;
                 await db.SaveChangesAsync(cancellationToken);
-                enviados++;
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or DbUpdateException)
             {
@@ -132,11 +161,27 @@ public class LembreteAgendamentoService(
                     throw;
                 logger.LogError(ex, "Falha ao enviar notificação de alteração {NotificacaoId}.", id);
                 await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"UPDATE \"NotificacoesAgendamento\" SET \"ReservadoAteUtc\" = NULL WHERE \"Id\" = {id} AND \"EnviadoEmUtc\" IS NULL",
+                    $"UPDATE \"NotificacoesAgendamento\" SET \"ReservadoAteUtc\" = NULL WHERE \"Id\" = {id}",
                     cancellationToken);
                 db.ChangeTracker.Clear();
             }
         }
         return enviados;
+    }
+
+    private async Task<bool> TentarEnviarAsync(LembreteEmail mensagem, int id, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await email.EnviarLembreteAsync(mensagem);
+            return true;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            if (cancellationToken.IsCancellationRequested)
+                throw;
+            logger.LogError(ex, "Falha ao enviar e-mail da notificação {NotificacaoId}.", id);
+            return false;
+        }
     }
 }

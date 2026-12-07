@@ -7,21 +7,6 @@ namespace Barbershop.Api.Services;
 
 public class AgendaBarbeiroService(IProfissionalRepository profissionais, IAgendaRepository agendas, AgendaService agenda)
 {
-    public async Task<List<LembreteParceiroResponse>> ListarLembretesAsync(int donoId, CancellationToken cancellationToken)
-    {
-        var agora = DateTimeOffset.UtcNow;
-        var agendamentos = await agendas.ListarConfirmadosDoDonoAsync(donoId, cancellationToken);
-        return agendamentos
-            .Where(a => a.DataHoraInicio > agora && a.DataHoraInicio <= agora.AddHours(24))
-            .OrderBy(a => a.DataHoraInicio)
-            .Select(a => new LembreteParceiroResponse(
-                a.Id, a.Profissional.Barbearia.Nome, a.ClienteNome, a.Profissional.Nome,
-                a.Itens.Select(i => i.Nome).ToList(),
-                TimeZoneInfo.ConvertTime(a.DataHoraInicio, agenda.Fuso),
-                a.LembreteEnviadoEmUtc != null))
-            .ToList();
-    }
-
     public async Task<List<AgendamentoResponse>> ListarDoDiaAsync(int profissionalId, DateOnly data, int donoId)
     {
         await VerificarDonoAsync(profissionalId, donoId);

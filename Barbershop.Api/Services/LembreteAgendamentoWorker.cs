@@ -6,12 +6,12 @@ namespace Barbershop.Api.Services;
 
 public class LembreteAgendamentoWorker(
     IServiceScopeFactory scopeFactory,
+    NotificacoesEventos eventos,
     ILogger<LembreteAgendamentoWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
@@ -27,6 +27,7 @@ public class LembreteAgendamentoWorker(
             {
                 logger.LogError(ex, "Falha ao consultar ou atualizar lembretes de agendamento.");
             }
+            await eventos.AguardarPendentesAsync(stoppingToken);
         }
     }
 }

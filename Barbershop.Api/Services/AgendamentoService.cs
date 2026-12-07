@@ -11,6 +11,7 @@ public class AgendamentoService(
     IProfissionalRepository profissionais,
     IServicoRepository servicos,
     AgendaService agenda,
+    INotificacoesService notificacoes,
     ILogger<AgendamentoService> logger)
 {
     private const string HorarioOcupado = "Horário já ocupado.";
@@ -43,7 +44,7 @@ public class AgendamentoService(
 
         var inicio = agenda.ParaUtc(request.DataHoraInicio);
 
-        var agendamento = await agendas.ExecutarSerializavelAsync(async () =>
+        var (agendamento, donoId) = await agendas.ExecutarSerializavelAsync(async () =>
         {
             var (profissional, escolhidos) = await BuscarProfissionalEServicosAsync(request.ProfissionalId, request.ServicoIds);
             var itens = CriarItens(escolhidos);
@@ -71,9 +72,12 @@ public class AgendamentoService(
                 CriadoEm = DateTimeOffset.UtcNow
             };
             await SalvarNovoAsync(novo);
-            return novo;
+            notificacoes.Registrar(new NotificacaoAgendamento { AgendamentoId = novo.Id, Tipo = StatusAgendamento.Confirmado, CriadoEmUtc = DateTimeOffset.UtcNow });
+            await agendas.SalvarAsync();
+            return (novo, barbearia.BarbeiroId);
         });
 
+        notificacoes.Publicar(donoId);
         return AgendamentoResponse.De(agendamento, agenda.Fuso);
     }
 
@@ -82,13 +86,14 @@ public class AgendamentoService(
         VerificarTelefone(request.ClienteTelefone, telefoneDoToken);
 
         var agendamento = await BuscarDoClienteAsync(id, telefoneDoToken);
+        var barbearia = await BuscarBarbeariaAsync(agendamento.Profissional.BarbeariaId);
         agendamento.Status = StatusAgendamento.Cancelado;
-        if (agendamento.ClienteId != null)
-            agendas.AdicionarNotificacao(new NotificacaoAgendamento { AgendamentoId = agendamento.Id, Tipo = StatusAgendamento.Cancelado });
-        else
+        notificacoes.Registrar(new NotificacaoAgendamento { AgendamentoId = agendamento.Id, Tipo = StatusAgendamento.Cancelado, CriadoEmUtc = DateTimeOffset.UtcNow });
+        if (agendamento.ClienteId == null)
             logger.LogWarning("Agendamento {AgendamentoId} cancelado sem cliente vinculado para notificação por e-mail.", agendamento.Id);
         await agendas.SalvarAsync();
 
+        notificacoes.Publicar(barbearia.BarbeiroId);
         return AgendamentoResponse.De(agendamento, agenda.Fuso);
     }
 
@@ -130,21 +135,20 @@ public class AgendamentoService(
                 CriadoEm = DateTimeOffset.UtcNow
             };
             await SalvarNovoAsync(agendamento);
-            if (antigo.ClienteId != null)
+            notificacoes.Registrar(new NotificacaoAgendamento
             {
-                agendas.AdicionarNotificacao(new NotificacaoAgendamento
-                {
-                    AgendamentoId = antigo.Id,
-                    NovoAgendamentoId = agendamento.Id,
-                    Tipo = StatusAgendamento.Remarcado
-                });
-                await agendas.SalvarAsync();
-            }
-            else
+                AgendamentoId = antigo.Id,
+                NovoAgendamentoId = agendamento.Id,
+                Tipo = StatusAgendamento.Remarcado,
+                CriadoEmUtc = DateTimeOffset.UtcNow
+            });
+            await agendas.SalvarAsync();
+            if (antigo.ClienteId == null)
                 logger.LogWarning("Agendamento {AgendamentoId} remarcado sem cliente vinculado para notificação por e-mail.", antigo.Id);
             return agendamento;
         });
 
+        notificacoes.Publicar(barbearia.BarbeiroId);
         return AgendamentoResponse.De(novo, agenda.Fuso);
     }
 

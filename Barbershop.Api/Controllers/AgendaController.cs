@@ -12,11 +12,6 @@ namespace Barbershop.Api.Controllers;
 [Route("api/agenda")]
 public class AgendaController(AgendaBarbeiroService agenda) : ControllerBase
 {
-    [HttpGet("lembretes")]
-    [ProducesResponseType(typeof(List<LembreteParceiroResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> ListarLembretes(CancellationToken cancellationToken) =>
-        Ok(await agenda.ListarLembretesAsync(User.UsuarioId(), cancellationToken));
-
     [HttpGet]
     public async Task<IActionResult> Listar([FromQuery] int profissionalId, [FromQuery] DateOnly data) =>
         Ok(await agenda.ListarDoDiaAsync(profissionalId, data, User.UsuarioId()));

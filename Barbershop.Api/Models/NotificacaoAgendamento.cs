@@ -8,6 +8,9 @@ public class NotificacaoAgendamento
     public int? NovoAgendamentoId { get; set; }
     public Agendamento? NovoAgendamento { get; set; }
     public string Tipo { get; set; } = string.Empty;
+    public DateTimeOffset CriadoEmUtc { get; set; }
     public DateTimeOffset? EnviadoEmUtc { get; set; }
+    public DateTimeOffset? EnviadoParceiroEmUtc { get; set; }
     public DateTimeOffset? ReservadoAteUtc { get; set; }
+    public DateTimeOffset? LidoEmUtc { get; set; }
 }

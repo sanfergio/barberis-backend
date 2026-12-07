@@ -43,7 +43,8 @@ public class EmailJsService(HttpClient http, IConfiguration configuracao) : IEma
                 servicos = lembrete.Servicos,
                 titulo = lembrete.Titulo,
                 mensagem = lembrete.Mensagem,
-                data_hora_anterior = lembrete.DataHoraAnterior
+                data_hora_anterior = lembrete.DataHoraAnterior,
+                nome_agendado = lembrete.NomeAgendado
             }
         };
 
