@@ -1,5 +1,10 @@
+using Barbershop.Api.Data;
 using Barbershop.Api.Dtos;
+using Barbershop.Api.Models;
+using Barbershop.Api.Repositories;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -72,6 +77,38 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro/codigo", new SolicitarCodigoRequest(email));
 
         Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task SubstituirCodigo_DuasVezes_MantemApenasCodigoMaisRecente()
+    {
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        using var escopo = factory.Services.CreateScope();
+        var codigos = escopo.ServiceProvider.GetRequiredService<ICodigoAutenticacaoRepository>();
+
+        await codigos.SubstituirAsync(new CodigoAutenticacao
+        {
+            Papel = "cliente",
+            Email = email,
+            Codigo = "1111",
+            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+        await codigos.SubstituirAsync(new CodigoAutenticacao
+        {
+            Papel = "cliente",
+            Email = email,
+            Codigo = "2222",
+            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+
+        using var consulta = factory.Services.CreateScope();
+        var db = consulta.ServiceProvider.GetRequiredService<AppDbContext>();
+        var existentes = await db.CodigosAutenticacao
+            .Where(c => c.Papel == "cliente" && c.Email == email)
+            .ToListAsync();
+
+        var codigo = Assert.Single(existentes);
+        Assert.Equal("2222", codigo.Codigo);
     }
 
     [Fact]

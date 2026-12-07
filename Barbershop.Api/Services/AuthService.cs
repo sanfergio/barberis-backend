@@ -88,8 +88,7 @@ public class AuthService(
     {
         var codigo = Random.Shared.Next(0, 10000).ToString("D4");
 
-        await codigos.RemoverAsync(papel, email);
-        await codigos.AdicionarAsync(new CodigoAutenticacao
+        await codigos.SubstituirAsync(new CodigoAutenticacao
         {
             Papel = papel,
             Email = email,
