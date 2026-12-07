@@ -73,6 +73,7 @@ builder.Services.AddScoped<BarbeariaService>();
 builder.Services.AddScoped<ServicoService>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddHttpClient<IEmailService, EmailJsService>();
+builder.Services.AddHttpClient<IEnderecoService, EnderecoService>(client => client.Timeout = TimeSpan.FromSeconds(5));
 builder.Services.AddSingleton<TokenService>();
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

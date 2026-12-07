@@ -6,13 +6,16 @@ namespace Barbershop.Api.Repositories;
 
 public class BarbeariaRepository(AppDbContext db) : IBarbeariaRepository
 {
-    public Task<List<Barbearia>> ListarAsync() => db.Barbearias.ToListAsync();
+    public Task<List<Barbearia>> ListarAsync() => db.Barbearias.Where(b => b.AdsStatus).ToListAsync();
 
     public Task<List<Barbearia>> ListarDoDonoAsync(int donoId) =>
         db.Barbearias.Where(b => b.BarbeiroId == donoId).ToListAsync();
 
     public Task<Barbearia?> BuscarAsync(int id) =>
         db.Barbearias.FirstOrDefaultAsync(b => b.Id == id);
+
+    public Task<Barbearia?> BuscarPublicadaAsync(int id) =>
+        db.Barbearias.FirstOrDefaultAsync(b => b.Id == id && b.AdsStatus);
 
     public Task<Barbearia?> BuscarComPerfilAsync(int id) =>
         db.Barbearias

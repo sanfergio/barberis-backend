@@ -33,6 +33,8 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<IEmailService>();
             services.AddSingleton<IEmailService>(new EmailFalsoService(Codigos));
+            services.RemoveAll<IEnderecoService>();
+            services.AddSingleton<IEnderecoService>(new EnderecoService(new HttpClient(new ViaCepFalsoHandler()), Microsoft.Extensions.Logging.Abstractions.NullLogger<EnderecoService>.Instance));
         });
     }
 
@@ -56,6 +58,7 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
             Nickname = "barbeariacentral",
             Descricao = "Barbearia de teste",
             Endereco = "Rua de Teste, 1",
+            EnderecoValidado = true,
             Latitude = -22.9069,
             Longitude = -43.1094,
             BarbeiroId = barbeiro.Id
@@ -63,7 +66,31 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
         await db.SaveChangesAsync();
 
         db.Profissionais.Add(new Profissional { Id = ProfissionalSeedId, BarbeariaId = BarbeariaSeedId, Nome = "Carlos" });
+        db.Servicos.Add(new Servico { BarbeariaId = BarbeariaSeedId, Nome = "Serviço inicial", Preco = 40, DuracaoMinutos = 30 });
+        db.ImagensBarbearia.Add(new ImagemBarbearia { BarbeariaId = BarbeariaSeedId, Url = "https://example.com/foto.jpg" });
         await db.SaveChangesAsync();
+    }
+
+    public class ViaCepFalsoHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.Host == "brasilapi.com.br")
+            {
+                var localizacao = request.RequestUri.AbsolutePath.Contains("11111111")
+                    ? """{"location":null}"""
+                    : request.RequestUri.AbsolutePath.Contains("33333333")
+                        ? """{"location":{"coordinates":{"latitude":"-22.9069","longitude":"-43.1729"}}}"""
+                        : """{"location":{"coordinates":{"latitude":"-23.5475","longitude":"-46.63611"}}}""";
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(localizacao, System.Text.Encoding.UTF8, "application/json") });
+            }
+            if (request.RequestUri!.AbsolutePath.Contains("22222222"))
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.ServiceUnavailable));
+            var json = request.RequestUri!.AbsolutePath.Contains("01001000") || request.RequestUri.AbsolutePath.Contains("11111111") || request.RequestUri.AbsolutePath.Contains("33333333")
+                ? """{"logradouro":"Praça da Sé","bairro":"Sé","localidade":"São Paulo","uf":"SP"}"""
+                : """{"erro":true}""";
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") });
+        }
     }
 
     public async Task<string> SolicitarCodigoAsync(HttpClient client, string email, string rota)

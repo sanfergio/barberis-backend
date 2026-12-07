@@ -9,4 +9,5 @@ public interface IProfissionalRepository
     Task<Profissional?> BuscarAtivoAsync(int id);
     Task<Profissional?> BuscarDoDonoAsync(int id, int donoId);
     Task AdicionarAsync(Profissional profissional);
+    Task SalvarAsync();
 }

@@ -46,7 +46,17 @@ Preencha as variáveis:
 
 Com `DATABASE_URL` definida, a API conecta no PostgreSQL do Neon e cria as tabelas no primeiro start. Sem ela, usa o arquivo SQLite `Barbershop.Api/barbershop.db`, criado automaticamente, e para zerar os dados basta apagar esse arquivo.
 
-Não há senha: o login e o cadastro são feitos por e-mail, com um código de 4 dígitos válido por 10 minutos (`POST /api/auth/codigo`).
+Não há senha: o login e o cadastro são feitos por e-mail, com um código de 4 dígitos válido por 10 minutos. Solicite o código em `POST /api/auth/{barbeiro|cliente}/{login|cadastro}/codigo`.
+
+Contas de parceiros e clientes ficam nas tabelas `Barbeiros` e `Clientes`. A aplicação cria tabelas apenas em bancos novos; alterações em bancos existentes precisam de migração. O script `sql/remover-contas-legadas.sql` remove `Usuarios` e `Barbearias.DonoId` após a cópia e validação dos dados e o deploy do backend que usa as novas tabelas.
+
+O parceiro pode atualizar ou remover profissionais pelos endpoints `PUT` e `DELETE /api/barbearias/{id}/profissionais/{profissionalId}`. A remoção desativa o profissional, preserva o histórico e retorna 409 se houver agendamentos confirmados futuros ou em andamento. O campo `nome` na atualização de perfil da barbearia é opcional para manter a compatibilidade com clientes existentes.
+
+O anúncio é publicado automaticamente quando há endereço validado pelo ViaCEP, ao menos uma imagem, um barbeiro ativo e um serviço ativo. O proprietário consulta anúncios incompletos em `GET /api/barbearias/minhas/{id}`. Para criar ou alterar endereço, envie `cep`, `numero` e, opcionalmente, `complemento`; a API consulta o ViaCEP e a BrasilAPI antes de salvá-lo. Latitude e longitude são estimadas pelo CEP, sem precisão garantida para o número. Se a localização não estiver disponível, a alteração não é salva. Endereços existentes mantêm as coordenadas anteriores até serem confirmados novamente.
+
+Serviços e pacotes são atualizados por `PUT /api/barbearias/{id}/servicos/{servicoId}` e removidos por `DELETE` na mesma rota. A remoção desativa o item e preserva agendamentos existentes. Um serviço presente em pacote ativo não pode ser removido até o pacote ser alterado ou removido.
+
+Em bancos existentes, aplique `sql/status-anuncio.sql` no PostgreSQL ou `sql/status-anuncio-sqlite.sql` no SQLite antes de iniciar o backend atualizado. Esses scripts não apagam dados: endereços anteriores ficam pendentes de validação e os anúncios indisponíveis até o parceiro confirmar o endereço no painel. Teste primeiro em uma cópia ou branch do banco e faça backup antes de aplicar em produção.
 
 ## Configuração
 

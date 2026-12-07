@@ -30,6 +30,8 @@ public class AgendamentoService(
     {
         var (profissional, escolhidos) = await BuscarProfissionalEServicosAsync(profissionalId, servicoIds);
         var barbearia = await BuscarBarbeariaAsync(profissional.BarbeariaId);
+        if (!barbearia.AdsStatus)
+            throw new NaoEncontradoException("Barbearia não encontrada.");
 
         return await agenda.HorariosLivresAsync(barbearia, profissional.Id, data, escolhidos.Sum(s => s.DuracaoMinutos));
     }
@@ -38,15 +40,17 @@ public class AgendamentoService(
     {
         VerificarTelefone(request.ClienteTelefone, telefoneDoToken);
 
-        var (profissional, escolhidos) = await BuscarProfissionalEServicosAsync(request.ProfissionalId, request.ServicoIds);
-        var itens = CriarItens(escolhidos);
         var inicio = agenda.ParaUtc(request.DataHoraInicio);
-        var fim = inicio.AddMinutes(DuracaoTotal(itens));
-        var barbearia = await BuscarBarbeariaAsync(profissional.BarbeariaId);
-        VerificarFuncionamento(barbearia, inicio, fim);
 
         var agendamento = await agendas.ExecutarSerializavelAsync(async () =>
         {
+            var (profissional, escolhidos) = await BuscarProfissionalEServicosAsync(request.ProfissionalId, request.ServicoIds);
+            var itens = CriarItens(escolhidos);
+            var fim = inicio.AddMinutes(DuracaoTotal(itens));
+            var barbearia = await barbearias.BuscarPublicadaAsync(profissional.BarbeariaId);
+            if (barbearia is null)
+                throw new NaoEncontradoException("Barbearia não encontrada.");
+            VerificarFuncionamento(barbearia, inicio, fim);
             if (await agenda.HorarioOcupadoAsync(profissional.Id, inicio, fim))
             {
                 throw new ConflitoException(HorarioOcupado);
@@ -95,6 +99,10 @@ public class AgendamentoService(
 
         var novo = await agendas.ExecutarSerializavelAsync(async () =>
         {
+            if (await profissionais.BuscarAtivoAsync(antigo.ProfissionalId) is null)
+            {
+                throw new NaoEncontradoException("Barbeiro não encontrado.");
+            }
             antigo.Status = StatusAgendamento.Remarcado;
             await agendas.SalvarAsync();
 

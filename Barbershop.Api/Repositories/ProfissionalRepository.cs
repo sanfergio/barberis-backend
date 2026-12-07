@@ -23,4 +23,6 @@ public class ProfissionalRepository(AppDbContext db) : IProfissionalRepository
         db.Profissionais.Add(profissional);
         await db.SaveChangesAsync();
     }
+
+    public async Task SalvarAsync() => await db.SaveChangesAsync();
 }

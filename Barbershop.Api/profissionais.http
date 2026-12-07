@@ -1,0 +1,25 @@
+@baseUrl = http://localhost:5000
+@token = cole-o-token-do-parceiro
+@barbeariaId = 1
+@profissionalId = 1
+
+### Consultar a própria barbearia, inclusive quando não publicada
+GET {{baseUrl}}/api/barbearias/minhas/{{barbeariaId}}
+Authorization: Bearer {{token}}
+
+### Alterar o nome de um profissional
+PUT {{baseUrl}}/api/barbearias/{{barbeariaId}}/profissionais/{{profissionalId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "nome": "Carlos"
+}
+
+### Remover um profissional
+DELETE {{baseUrl}}/api/barbearias/{{barbeariaId}}/profissionais/{{profissionalId}}
+Authorization: Bearer {{token}}
+
+### Profissional inexistente
+DELETE {{baseUrl}}/api/barbearias/{{barbeariaId}}/profissionais/999999
+Authorization: Bearer {{token}}

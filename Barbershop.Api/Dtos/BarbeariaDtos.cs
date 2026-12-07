@@ -8,12 +8,15 @@ public record BarbeariaRequest(
     [Required, StringLength(31)] string Nickname,
     [Required, StringLength(160)] string Endereco,
     [Range(-90, 90)] double Latitude,
-    [Range(-180, 180)] double Longitude);
+    [Range(-180, 180)] double Longitude,
+    string? Cep = null,
+    string? Numero = null,
+    string? Complemento = null);
 
-public record BarbeariaResponse(int Id, string Nome, string Nickname, string Endereco, double Latitude, double Longitude)
+public record BarbeariaResponse(int Id, string Nome, string Nickname, string Endereco, double Latitude, double Longitude, bool AdsStatus)
 {
     public static BarbeariaResponse De(Barbearia barbearia) =>
-        new(barbearia.Id, barbearia.Nome, barbearia.Nickname, barbearia.Endereco, barbearia.Latitude, barbearia.Longitude);
+        new(barbearia.Id, barbearia.Nome, barbearia.Nickname, barbearia.Endereco, barbearia.Latitude, barbearia.Longitude, barbearia.AdsStatus);
 }
 
 public record BarbeariaResumoResponse(
@@ -49,7 +52,9 @@ public record BarbeariaDetalheResponse(
     string HoraFechamento,
     List<string> Imagens,
     List<ProfissionalResponse> Barbeiros,
-    List<ServicoResponse> Servicos)
+    List<ServicoResponse> Servicos,
+    bool AdsStatus,
+    bool EnderecoValidado)
 {
     public static BarbeariaDetalheResponse De(Barbearia barbearia, List<Profissional> profissionais, List<Servico> servicos) => new(
         barbearia.Id,
@@ -63,7 +68,9 @@ public record BarbeariaDetalheResponse(
         barbearia.HoraFechamento.ToString("HH:mm"),
         barbearia.Imagens.OrderBy(i => i.Ordem).Select(i => i.Url).ToList(),
         profissionais.Select(ProfissionalResponse.De).ToList(),
-        servicos.Select(ServicoResponse.De).ToList());
+        servicos.Select(ServicoResponse.De).ToList(),
+        barbearia.AdsStatus,
+        barbearia.EnderecoValidado);
 }
 
 public record BarbeariaPerfilRequest(
@@ -71,7 +78,11 @@ public record BarbeariaPerfilRequest(
     [Required, StringLength(500)] string Descricao,
     [Required, StringLength(160)] string Endereco,
     [Required, RegularExpression(@"^\d{2}:\d{2}$")] string HoraAbertura,
-    [Required, RegularExpression(@"^\d{2}:\d{2}$")] string HoraFechamento);
+    [Required, RegularExpression(@"^\d{2}:\d{2}$")] string HoraFechamento,
+    [StringLength(80, MinimumLength = 1)] string? Nome = null,
+    string? Cep = null,
+    string? Numero = null,
+    string? Complemento = null);
 
 public record ImagemRequest([Required, Url, StringLength(500)] string Url, int Ordem);
 

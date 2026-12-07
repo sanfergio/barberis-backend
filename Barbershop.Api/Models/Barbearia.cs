@@ -7,6 +7,8 @@ public class Barbearia
     public string Nickname { get; set; } = string.Empty;
     public string Descricao { get; set; } = string.Empty;
     public string Endereco { get; set; } = string.Empty;
+    public bool EnderecoValidado { get; set; }
+    public bool AdsStatus { get; set; }
     public double Latitude { get; set; }
     public double Longitude { get; set; }
     public TimeOnly HoraAbertura { get; set; } = new(9, 0);

@@ -29,11 +29,16 @@ public class BarbeariasController(BarbeariaService barbearias) : ControllerBase
         Ok(await barbearias.MinhasAsync(User.UsuarioId()));
 
     [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpGet("minhas/{id:int}")]
+    public async Task<IActionResult> Minha(int id) =>
+        Ok(await barbearias.DetalharDoDonoAsync(id, User.UsuarioId()));
+
+    [Authorize(Roles = Papeis.Barbeiro)]
     [HttpPost]
     public async Task<IActionResult> Criar(BarbeariaRequest request)
     {
         var resposta = await barbearias.CriarAsync(request, User.UsuarioId());
-        return Created($"/api/barbearias/{resposta.Id}", resposta);
+        return Created($"/api/barbearias/minhas/{resposta.Id}", resposta);
     }
 
     [Authorize(Roles = Papeis.Barbeiro)]
@@ -42,6 +47,25 @@ public class BarbeariasController(BarbeariaService barbearias) : ControllerBase
     {
         var resposta = await barbearias.AdicionarProfissionalAsync(id, request, User.UsuarioId());
         return Created($"/api/barbearias/{id}", resposta);
+    }
+
+    [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpPut("{id:int}/profissionais/{profissionalId:int}")]
+    [ProducesResponseType(typeof(ProfissionalResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> AtualizarProfissional(int id, int profissionalId, ProfissionalRequest request) =>
+        Ok(await barbearias.AtualizarProfissionalAsync(id, profissionalId, request, User.UsuarioId()));
+
+    [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpDelete("{id:int}/profissionais/{profissionalId:int}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> RemoverProfissional(int id, int profissionalId)
+    {
+        await barbearias.RemoverProfissionalAsync(id, profissionalId, User.UsuarioId());
+        return NoContent();
     }
 
     [Authorize(Roles = Papeis.Barbeiro)]

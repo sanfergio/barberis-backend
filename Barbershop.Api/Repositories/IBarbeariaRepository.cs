@@ -7,6 +7,7 @@ public interface IBarbeariaRepository
     Task<List<Barbearia>> ListarAsync();
     Task<List<Barbearia>> ListarDoDonoAsync(int donoId);
     Task<Barbearia?> BuscarAsync(int id);
+    Task<Barbearia?> BuscarPublicadaAsync(int id);
     Task<Barbearia?> BuscarComPerfilAsync(int id);
     Task<Barbearia?> BuscarPorNicknameAsync(string nickname);
     Task<Barbearia?> BuscarComPerfilPorNicknameAsync(string nickname);

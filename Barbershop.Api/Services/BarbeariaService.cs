@@ -9,7 +9,9 @@ namespace Barbershop.Api.Services;
 public class BarbeariaService(
     IBarbeariaRepository barbearias,
     IProfissionalRepository profissionais,
-    IServicoRepository servicos)
+    IServicoRepository servicos,
+    IAgendaRepository agendas,
+    IEnderecoService enderecos)
 {
     private const double RaioTerraKm = 6371;
     private static readonly Regex NicknameValido = new(@"^[a-z0-9._]{3,30}$");
@@ -46,6 +48,8 @@ public class BarbeariaService(
         var barbearia = await barbearias.BuscarComPerfilAsync(id)
             ?? throw new NaoEncontradoException("Barbearia não encontrada.");
 
+        if (!barbearia.AdsStatus)
+            throw new NaoEncontradoException("Barbearia não encontrada.");
         return await MontarDetalheAsync(barbearia);
     }
 
@@ -54,6 +58,16 @@ public class BarbeariaService(
         var barbearia = await barbearias.BuscarComPerfilPorNicknameAsync(NormalizarNickname(nickname))
             ?? throw new NaoEncontradoException("Barbearia não encontrada.");
 
+        if (!barbearia.AdsStatus)
+            throw new NaoEncontradoException("Barbearia não encontrada.");
+        return await MontarDetalheAsync(barbearia);
+    }
+
+    public async Task<BarbeariaDetalheResponse> DetalharDoDonoAsync(int id, int donoId)
+    {
+        await BuscarDoDonoAsync(id, donoId);
+        var barbearia = await barbearias.BuscarComPerfilAsync(id)
+            ?? throw new NaoEncontradoException("Barbearia não encontrada.");
         return await MontarDetalheAsync(barbearia);
     }
 
@@ -74,14 +88,16 @@ public class BarbeariaService(
     {
         var nickname = NormalizarNickname(request.Nickname);
         await ValidarNicknameDisponivelAsync(nickname, null);
+        var endereco = await enderecos.ValidarAsync(request.Cep, request.Numero, request.Complemento);
 
         var barbearia = new Barbearia
         {
             Nome = request.Nome,
             Nickname = nickname,
-            Endereco = request.Endereco,
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
+            Endereco = endereco.Endereco,
+            EnderecoValidado = true,
+            Latitude = endereco.Latitude,
+            Longitude = endereco.Longitude,
             BarbeiroId = donoId
         };
         await barbearias.AdicionarAsync(barbearia);
@@ -93,10 +109,44 @@ public class BarbeariaService(
     {
         await BuscarDoDonoAsync(id, donoId);
 
-        var profissional = new Profissional { BarbeariaId = id, Nome = request.Nome };
+        var nome = request.Nome.Trim();
+        if (nome.Length == 0)
+        {
+            throw new ValidacaoException("Informe o nome do barbeiro.");
+        }
+        var profissional = new Profissional { BarbeariaId = id, Nome = nome };
         await profissionais.AdicionarAsync(profissional);
 
         return ProfissionalResponse.De(profissional);
+    }
+
+    public async Task<ProfissionalResponse> AtualizarProfissionalAsync(int barbeariaId, int profissionalId, ProfissionalRequest request, int donoId)
+    {
+        var profissional = await BuscarProfissionalDoDonoAsync(barbeariaId, profissionalId, donoId);
+        var nome = request.Nome.Trim();
+        if (nome.Length == 0)
+        {
+            throw new ValidacaoException("Informe o nome do barbeiro.");
+        }
+        profissional.Nome = nome;
+        await profissionais.SalvarAsync();
+        return ProfissionalResponse.De(profissional);
+    }
+
+    public async Task RemoverProfissionalAsync(int barbeariaId, int profissionalId, int donoId)
+    {
+        await agendas.ExecutarSerializavelAsync(async () =>
+        {
+            var profissional = await BuscarProfissionalDoDonoAsync(barbeariaId, profissionalId, donoId);
+            var agendamentos = await agendas.ListarConfirmadosDoProfissionalAsync(profissionalId);
+            if (agendamentos.Any(a => a.DataHoraFim > DateTimeOffset.UtcNow))
+            {
+                throw new ConflitoException("O barbeiro possui agendamentos confirmados. Peça aos clientes para cancelar ou remarcar antes de removê-lo.");
+            }
+            profissional.Ativo = false;
+            await profissionais.SalvarAsync();
+            return true;
+        });
     }
 
     public async Task AtualizarPerfilAsync(int id, BarbeariaPerfilRequest request, int donoId)
@@ -116,9 +166,28 @@ public class BarbeariaService(
         var nickname = NormalizarNickname(request.Nickname);
         await ValidarNicknameDisponivelAsync(nickname, id);
 
+        EnderecoValidado? endereco = null;
+        if (request.Endereco != barbearia.Endereco || request.Cep is not null)
+        {
+            endereco = await enderecos.ValidarAsync(request.Cep, request.Numero, request.Complemento);
+            barbearia.EnderecoValidado = true;
+        }
+        if (request.Nome is not null)
+        {
+            if (string.IsNullOrWhiteSpace(request.Nome))
+            {
+                throw new ValidacaoException("Informe o nome da barbearia.");
+            }
+            barbearia.Nome = request.Nome.Trim();
+        }
         barbearia.Nickname = nickname;
         barbearia.Descricao = request.Descricao;
-        barbearia.Endereco = request.Endereco;
+        if (endereco is not null)
+        {
+            barbearia.Endereco = endereco.Endereco;
+            barbearia.Latitude = endereco.Latitude;
+            barbearia.Longitude = endereco.Longitude;
+        }
         barbearia.HoraAbertura = abertura;
         barbearia.HoraFechamento = fechamento;
         await barbearias.SalvarAsync();
@@ -134,6 +203,16 @@ public class BarbeariaService(
     private async Task<Barbearia> BuscarDoDonoAsync(int id, int donoId) =>
         await barbearias.BuscarDoDonoAsync(id, donoId)
             ?? throw new NaoEncontradoException("Barbearia não encontrada.");
+
+    private async Task<Profissional> BuscarProfissionalDoDonoAsync(int barbeariaId, int profissionalId, int donoId)
+    {
+        var profissional = await profissionais.BuscarDoDonoAsync(profissionalId, donoId);
+        if (profissional is null || profissional.BarbeariaId != barbeariaId || !profissional.Ativo)
+        {
+            throw new NaoEncontradoException("Barbeiro não encontrado.");
+        }
+        return profissional;
+    }
 
     private async Task ValidarNicknameDisponivelAsync(string nickname, int? barbeariaId)
     {

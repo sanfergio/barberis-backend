@@ -1,0 +1,19 @@
+@baseUrl = http://localhost:5000
+@token = cole-o-token-do-parceiro
+@barbeariaId = 1
+@servicoId = 1
+
+### Editar serviço
+PUT {{baseUrl}}/api/barbearias/{{barbeariaId}}/servicos/{{servicoId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"nome":"Corte","preco":45,"duracaoMinutos":30,"ativo":true,"ehPacote":false,"servicoIds":[]}
+
+### Remover serviço ou pacote
+DELETE {{baseUrl}}/api/barbearias/{{barbeariaId}}/servicos/{{servicoId}}
+Authorization: Bearer {{token}}
+
+### Item inexistente
+DELETE {{baseUrl}}/api/barbearias/{{barbeariaId}}/servicos/999999
+Authorization: Bearer {{token}}

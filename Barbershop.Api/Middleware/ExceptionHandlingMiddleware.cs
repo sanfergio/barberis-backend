@@ -30,6 +30,7 @@ public class ExceptionHandlingMiddleware(RequestDelegate proximo, ILogger<Except
         ProibidoException => (StatusCodes.Status403Forbidden, excecao.Message),
         NaoEncontradoException => (StatusCodes.Status404NotFound, excecao.Message),
         ConflitoException => (StatusCodes.Status409Conflict, excecao.Message),
+        ServicoIndisponivelException => (StatusCodes.Status503ServiceUnavailable, excecao.Message),
         _ => (StatusCodes.Status500InternalServerError, "Erro interno do servidor.")
     };
 }

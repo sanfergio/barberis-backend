@@ -18,6 +18,9 @@ public class ServicoRepository(AppDbContext db) : IServicoRepository
     public Task<Servico?> BuscarDaBarbeariaAsync(int id, int barbeariaId) =>
         db.Servicos.Include(s => s.ItensDoPacote).FirstOrDefaultAsync(s => s.Id == id && s.BarbeariaId == barbeariaId);
 
+    public Task<bool> TemPacoteAtivoAsync(int barbeariaId, int servicoId) =>
+        db.Servicos.AnyAsync(s => s.BarbeariaId == barbeariaId && s.Ativo && s.EhPacote && s.ItensDoPacote.Any(i => i.ServicoId == servicoId));
+
     public async Task AdicionarAsync(Servico servico)
     {
         db.Servicos.Add(servico);

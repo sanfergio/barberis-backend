@@ -1,5 +1,6 @@
 using Barbershop.Api.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
 
 namespace Barbershop.Api.Data;
 
@@ -16,6 +17,56 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ImagemBarbearia> ImagensBarbearia => Set<ImagemBarbearia>();
     public DbSet<PacoteItem> PacoteItens => Set<PacoteItem>();
     public DbSet<AgendamentoItem> AgendamentoItens => Set<AgendamentoItem>();
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        var alterados = ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity)
+            .Where(e => e is Barbearia or Profissional or Servico or ImagemBarbearia)
+            .ToList();
+        if (alterados.Count == 0)
+            return await base.SaveChangesAsync(cancellationToken);
+
+        var transacao = Database.CurrentTransaction is null
+            ? await Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
+        try
+        {
+            var resultado = await base.SaveChangesAsync(cancellationToken);
+            var ids = alterados.Select(e => e switch
+            {
+                Barbearia b => b.Id,
+                Profissional p => p.BarbeariaId,
+                Servico s => s.BarbeariaId,
+                ImagemBarbearia i => i.BarbeariaId,
+                _ => 0
+            }).Where(id => id > 0).Distinct();
+
+            foreach (var id in ids)
+            {
+                var barbearia = await Barbearias.FindAsync([id], cancellationToken);
+                if (barbearia is null)
+                    continue;
+                await Entry(barbearia).ReloadAsync(cancellationToken);
+                barbearia.AdsStatus = barbearia.EnderecoValidado
+                    && !string.IsNullOrWhiteSpace(barbearia.Endereco)
+                    && await Profissionais.AnyAsync(p => p.BarbeariaId == id && p.Ativo, cancellationToken)
+                    && await Servicos.AnyAsync(s => s.BarbeariaId == id && s.Ativo, cancellationToken)
+                    && await ImagensBarbearia.AnyAsync(i => i.BarbeariaId == id, cancellationToken);
+            }
+            await base.SaveChangesAsync(cancellationToken);
+            if (transacao is not null)
+                await transacao.CommitAsync(cancellationToken);
+            return resultado;
+        }
+        finally
+        {
+            if (transacao is not null)
+                await transacao.DisposeAsync();
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

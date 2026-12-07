@@ -27,4 +27,12 @@ public class ServicosController(ServicoService servicos) : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Atualizar(int barbeariaId, int id, ServicoRequest request) =>
         Ok(await servicos.AtualizarAsync(barbeariaId, id, request, User.UsuarioId()));
+
+    [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpDelete("{id:int}")]
+    public async Task<IActionResult> Remover(int barbeariaId, int id)
+    {
+        await servicos.RemoverAsync(barbeariaId, id, User.UsuarioId());
+        return NoContent();
+    }
 }

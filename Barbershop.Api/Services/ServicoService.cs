@@ -5,52 +5,84 @@ using Barbershop.Api.Repositories;
 
 namespace Barbershop.Api.Services;
 
-public class ServicoService(IServicoRepository servicos, IBarbeariaRepository barbearias)
+public class ServicoService(IServicoRepository servicos, IBarbeariaRepository barbearias, IAgendaRepository agendas)
 {
-    public async Task<List<ServicoResponse>> ListarAsync(int barbeariaId) =>
-        (await servicos.ListarAtivosDaBarbeariaAsync(barbeariaId))
+    public async Task<List<ServicoResponse>> ListarAsync(int barbeariaId)
+    {
+        if (await barbearias.BuscarPublicadaAsync(barbeariaId) is null)
+            throw new NaoEncontradoException("Barbearia não encontrada.");
+        return (await servicos.ListarAtivosDaBarbeariaAsync(barbeariaId))
             .Select(ServicoResponse.De)
             .ToList();
+    }
 
     public async Task<ServicoResponse> CriarAsync(int barbeariaId, ServicoRequest request, int donoId)
     {
-        await VerificarDonoAsync(barbeariaId, donoId, "Barbearia não encontrada.");
-
-        var itens = request.EhPacote ? await CriarComposicaoAsync(barbeariaId, request.ServicoIds, null) : new List<PacoteItem>();
-        var servico = new Servico
+        return await agendas.ExecutarSerializavelAsync(async () =>
         {
-            BarbeariaId = barbeariaId,
-            Nome = request.Nome,
-            Preco = request.Preco,
-            DuracaoMinutos = request.DuracaoMinutos,
-            Ativo = request.Ativo,
-            EhPacote = request.EhPacote,
-            ItensDoPacote = itens
-        };
-        await servicos.AdicionarAsync(servico);
+            await VerificarDonoAsync(barbeariaId, donoId, "Barbearia não encontrada.");
 
-        return ServicoResponse.De(servico);
+            var itens = request.EhPacote ? await CriarComposicaoAsync(barbeariaId, request.ServicoIds, null) : new List<PacoteItem>();
+            var servico = new Servico
+            {
+                BarbeariaId = barbeariaId,
+                Nome = request.Nome,
+                Preco = request.Preco,
+                DuracaoMinutos = request.DuracaoMinutos,
+                Ativo = request.Ativo,
+                EhPacote = request.EhPacote,
+                ItensDoPacote = itens
+            };
+            await servicos.AdicionarAsync(servico);
+
+            return ServicoResponse.De(servico);
+        });
     }
 
     public async Task<ServicoResponse> AtualizarAsync(int barbeariaId, int id, ServicoRequest request, int donoId)
     {
-        var servico = await servicos.BuscarDaBarbeariaAsync(id, barbeariaId);
-        if (servico is null)
+        return await agendas.ExecutarSerializavelAsync(async () =>
         {
-            throw new NaoEncontradoException("Serviço não encontrado.");
-        }
-        await VerificarDonoAsync(barbeariaId, donoId, "Serviço não encontrado.");
+            var servico = await servicos.BuscarDaBarbeariaAsync(id, barbeariaId);
+            if (servico is null)
+            {
+                throw new NaoEncontradoException("Serviço não encontrado.");
+            }
+            await VerificarDonoAsync(barbeariaId, donoId, "Serviço não encontrado.");
 
-        var itens = request.EhPacote ? await CriarComposicaoAsync(barbeariaId, request.ServicoIds, id) : new List<PacoteItem>();
-        servico.Nome = request.Nome;
-        servico.Preco = request.Preco;
-        servico.DuracaoMinutos = request.DuracaoMinutos;
-        servico.Ativo = request.Ativo;
-        servico.EhPacote = request.EhPacote;
-        servico.ItensDoPacote = itens;
-        await servicos.SalvarAsync();
+            if ((!request.Ativo || request.EhPacote) && !servico.EhPacote && await servicos.TemPacoteAtivoAsync(barbeariaId, id))
+                throw new ConflitoException("Este serviço está em um pacote ativo. Edite ou remova o pacote primeiro.");
 
-        return ServicoResponse.De(servico);
+            var itens = request.EhPacote ? await CriarComposicaoAsync(barbeariaId, request.ServicoIds, id) : new List<PacoteItem>();
+            servico.Nome = request.Nome;
+            servico.Preco = request.Preco;
+            servico.DuracaoMinutos = request.DuracaoMinutos;
+            servico.Ativo = request.Ativo;
+            servico.EhPacote = request.EhPacote;
+            var ids = itens.Select(i => i.Servico.Id).ToHashSet();
+            servico.ItensDoPacote.RemoveAll(i => !ids.Contains(i.ServicoId));
+            foreach (var item in itens.Where(i => servico.ItensDoPacote.All(atual => atual.ServicoId != i.Servico.Id)))
+                servico.ItensDoPacote.Add(item);
+            await servicos.SalvarAsync();
+
+            return ServicoResponse.De(servico);
+        });
+    }
+
+    public async Task RemoverAsync(int barbeariaId, int id, int donoId)
+    {
+        await agendas.ExecutarSerializavelAsync(async () =>
+        {
+            await VerificarDonoAsync(barbeariaId, donoId, "Serviço não encontrado.");
+            var servico = await servicos.BuscarDaBarbeariaAsync(id, barbeariaId);
+            if (servico is null || !servico.Ativo)
+                throw new NaoEncontradoException("Serviço não encontrado.");
+            if (!servico.EhPacote && await servicos.TemPacoteAtivoAsync(barbeariaId, id))
+                throw new ConflitoException("Este serviço está em um pacote ativo. Edite ou remova o pacote primeiro.");
+            servico.Ativo = false;
+            await servicos.SalvarAsync();
+            return true;
+        });
     }
 
     private async Task<List<PacoteItem>> CriarComposicaoAsync(int barbeariaId, List<int>? servicoIds, int? servicoId)
