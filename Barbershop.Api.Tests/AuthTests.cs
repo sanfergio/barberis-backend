@@ -1,5 +1,10 @@
+using Barbershop.Api.Data;
 using Barbershop.Api.Dtos;
+using Barbershop.Api.Models;
+using Barbershop.Api.Repositories;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -23,6 +28,22 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     }
 
     [Fact]
+    public async Task Login_CodigoSimultaneo_AutorizaApenasUmaRequisicao()
+    {
+        await factory.GarantirBarbeariaAsync();
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = BarbeariaWebApplicationFactory.EmailBarbeiro;
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, email, "barbeiro/login");
+
+        var respostas = await Task.WhenAll(
+            anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, codigo)),
+            anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, codigo)));
+
+        Assert.Single(respostas, resposta => resposta.IsSuccessStatusCode);
+        Assert.Single(respostas, resposta => resposta.StatusCode == HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task Cadastro_CodigoInvalido_Retorna401()
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
@@ -33,6 +54,24 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoErrado));
 
         Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_AposCincoCodigosInvalidos_InvalidaCodigo()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, BarbeariaWebApplicationFactory.EmailBarbeiro, "barbeiro/login");
+        var codigoErrado = ((int.Parse(codigo) + 1) % 10000).ToString("D4");
+
+        for (var tentativa = 0; tentativa < 5; tentativa++)
+        {
+            var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigoErrado));
+            Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+        }
+
+        var codigoCorreto = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigo));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, codigoCorreto.StatusCode);
     }
 
     [Fact]
@@ -72,6 +111,38 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro/codigo", new SolicitarCodigoRequest(email));
 
         Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task SubstituirCodigo_DuasVezes_MantemApenasCodigoMaisRecente()
+    {
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        using var escopo = factory.Services.CreateScope();
+        var codigos = escopo.ServiceProvider.GetRequiredService<ICodigoAutenticacaoRepository>();
+
+        await codigos.SubstituirAsync(new CodigoAutenticacao
+        {
+            Papel = "cliente",
+            Email = email,
+            Codigo = "1111",
+            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+        await codigos.SubstituirAsync(new CodigoAutenticacao
+        {
+            Papel = "cliente",
+            Email = email,
+            Codigo = "2222",
+            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+
+        using var consulta = factory.Services.CreateScope();
+        var db = consulta.ServiceProvider.GetRequiredService<AppDbContext>();
+        var existentes = await db.CodigosAutenticacao
+            .Where(c => c.Papel == "cliente" && c.Email == email)
+            .ToListAsync();
+
+        var codigo = Assert.Single(existentes);
+        Assert.Equal("2222", codigo.Codigo);
     }
 
     [Fact]

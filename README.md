@@ -51,7 +51,11 @@ Com `DATABASE_URL` definida, a API conecta no PostgreSQL do Neon e cria as tabel
 
 Não há senha: o login e o cadastro são feitos por e-mail, com um código de 4 dígitos válido por 10 minutos. Solicite o código em `POST /api/auth/{barbeiro|cliente}/{login|cadastro}/codigo`.
 
+Cada código permite até cinco tentativas inválidas. Em bancos existentes, aplique `sql/codigos-autenticacao-tentativas.sql` antes do deploy; os endpoints de validação também limitam a 60 requisições por minuto por endereço IP.
+
 Contas de parceiros e clientes ficam nas tabelas `Barbeiros` e `Clientes`. A aplicação cria tabelas apenas em bancos novos; alterações em bancos existentes precisam de migração. O script `sql/remover-contas-legadas.sql` remove `Usuarios` e `Barbearias.DonoId` após a cópia e validação dos dados e o deploy do backend que usa as novas tabelas.
+
+`EnsureCreated()` não atualiza bancos existentes. Um SQLite local criado por uma versão anterior pode não ter a tabela `CodigosAutenticacao` e ainda exigir a coluna `Usuarios.SenhaHash`, incompatível com o cadastro atual. Para um banco local descartável, pare a API e apague `Barbershop.Api/barbershop.db`; na próxima inicialização, o schema atual será criado. Isso apaga todos os dados e não deve ser feito em bancos com dados a preservar ou em produção; nesses casos, aplique uma migração de schema.
 
 O parceiro pode atualizar ou remover profissionais pelos endpoints `PUT` e `DELETE /api/barbearias/{id}/profissionais/{profissionalId}`. A remoção desativa o profissional, preserva o histórico e retorna 409 se houver agendamentos confirmados futuros ou em andamento. O campo `nome` na atualização de perfil da barbearia é opcional para manter a compatibilidade com clientes existentes.
 

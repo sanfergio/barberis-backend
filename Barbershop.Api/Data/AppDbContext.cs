@@ -139,6 +139,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .OnDelete(DeleteBehavior.Restrict);
 
         modelBuilder.Entity<CodigoAutenticacao>()
-            .HasIndex(c => new { c.Papel, c.Email });
+            .HasIndex(c => new { c.Papel, c.Email })
+            .IsUnique();
     }
 }

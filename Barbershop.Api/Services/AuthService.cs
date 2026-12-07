@@ -12,6 +12,8 @@ public class AuthService(
     IEmailService correio,
     TokenService tokens)
 {
+    private const int MaxTentativasCodigo = 5;
+
     public async Task SolicitarCodigoCadastroAsync(string email, string papel)
     {
         var normalizado = Normalizar(email);
@@ -88,8 +90,7 @@ public class AuthService(
     {
         var codigo = Random.Shared.Next(0, 10000).ToString("D4");
 
-        await codigos.RemoverAsync(papel, email);
-        await codigos.AdicionarAsync(new CodigoAutenticacao
+        await codigos.SubstituirAsync(new CodigoAutenticacao
         {
             Papel = papel,
             Email = email,
@@ -101,11 +102,11 @@ public class AuthService(
 
     private async Task ValidarCodigoAsync(string email, string codigo, string papel)
     {
-        if (!await codigos.ExisteValidoAsync(papel, email, codigo, DateTime.UtcNow))
+        var agoraUtc = DateTime.UtcNow;
+        if (!await codigos.ConsumirValidoAsync(papel, email, codigo, agoraUtc, MaxTentativasCodigo))
         {
+            await codigos.RegistrarTentativaFalhaAsync(papel, email, agoraUtc, MaxTentativasCodigo);
             throw new NaoAutorizadoException("Código inválido ou expirado.");
         }
-
-        await codigos.RemoverAsync(papel, email);
     }
 }
