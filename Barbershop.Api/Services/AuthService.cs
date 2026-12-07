@@ -6,68 +6,106 @@ using Barbershop.Api.Repositories;
 namespace Barbershop.Api.Services;
 
 public class AuthService(
-    IUsuarioRepository usuarios,
+    IBarbeiroRepository barbeiros,
+    IClienteRepository clientes,
     ICodigoAutenticacaoRepository codigos,
     IEmailService correio,
     TokenService tokens)
 {
-    public async Task SolicitarCodigoAsync(string email)
+    public async Task SolicitarCodigoCadastroAsync(string email, string papel)
     {
-        var normalizado = email.Trim().ToLowerInvariant();
-        var codigo = Random.Shared.Next(0, 10000).ToString("D4");
-
-        await codigos.RemoverDoEmailAsync(normalizado);
-        await codigos.AdicionarAsync(new CodigoAutenticacao
-        {
-            Email = normalizado,
-            Codigo = codigo,
-            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
-        });
-        await correio.EnviarCodigoAsync(normalizado, codigo);
-    }
-
-    public async Task<SessaoResponse> CadastrarAsync(CadastroRequest request, string papel)
-    {
-        var email = request.Email.Trim().ToLowerInvariant();
-        await ValidarCodigoAsync(email, request.Codigo);
-        if (await usuarios.BuscarPorEmailAsync(email) is not null)
+        var normalizado = Normalizar(email);
+        if (await BuscarContaAsync(normalizado, papel) is not null)
         {
             throw new ConflitoException("E-mail já cadastrado.");
         }
 
-        var usuario = new Usuario
-        {
-            Nome = request.Nome,
-            Email = email,
-            Telefone = request.Telefone,
-            Papel = papel
-        };
-        await usuarios.AdicionarAsync(usuario);
+        await EnviarCodigoAsync(normalizado, papel);
+    }
 
-        return SessaoResponse.De(usuario, tokens.Gerar(usuario));
+    public async Task SolicitarCodigoLoginAsync(string email, string papel)
+    {
+        var normalizado = Normalizar(email);
+        if (await BuscarContaAsync(normalizado, papel) is null)
+        {
+            throw new NaoEncontradoException("Conta não encontrada.");
+        }
+
+        await EnviarCodigoAsync(normalizado, papel);
+    }
+
+    public async Task<SessaoResponse> CadastrarAsync(CadastroRequest request, string papel)
+    {
+        var email = Normalizar(request.Email);
+        await ValidarCodigoAsync(email, request.Codigo, papel);
+        if (await BuscarContaAsync(email, papel) is not null)
+        {
+            throw new ConflitoException("E-mail já cadastrado.");
+        }
+
+        var conta = await CriarContaAsync(request, email, papel);
+
+        return SessaoResponse.De(conta, papel, tokens.Gerar(conta, papel));
     }
 
     public async Task<SessaoResponse> EntrarAsync(LoginRequest request, string papel)
     {
-        var email = request.Email.Trim().ToLowerInvariant();
-        var usuario = await usuarios.BuscarPorEmailAsync(email);
-        if (usuario is null || usuario.Papel != papel)
-        {
-            throw new NaoAutorizadoException("E-mail ou código inválidos.");
-        }
+        var email = Normalizar(request.Email);
+        var conta = await BuscarContaAsync(email, papel)
+            ?? throw new NaoEncontradoException("Conta não encontrada.");
+        await ValidarCodigoAsync(email, request.Codigo, papel);
 
-        await ValidarCodigoAsync(email, request.Codigo);
-
-        return SessaoResponse.De(usuario, tokens.Gerar(usuario));
+        return SessaoResponse.De(conta, papel, tokens.Gerar(conta, papel));
     }
 
-    private async Task ValidarCodigoAsync(string email, string codigo)
+    private static string Normalizar(string email) => email.Trim().ToLowerInvariant();
+
+    private async Task<IConta?> BuscarContaAsync(string email, string papel)
     {
-        if (!await codigos.ExisteValidoAsync(email, codigo, DateTime.UtcNow))
+        if (papel == Papeis.Barbeiro)
         {
-            throw new NaoAutorizadoException("E-mail ou código inválidos.");
+            return await barbeiros.BuscarPorEmailAsync(email);
         }
 
-        await codigos.RemoverDoEmailAsync(email);
+        return await clientes.BuscarPorEmailAsync(email);
+    }
+
+    private async Task<IConta> CriarContaAsync(CadastroRequest request, string email, string papel)
+    {
+        if (papel == Papeis.Barbeiro)
+        {
+            var barbeiro = new Barbeiro { Nome = request.Nome, Email = email, Telefone = request.Telefone };
+            await barbeiros.AdicionarAsync(barbeiro);
+            return barbeiro;
+        }
+
+        var cliente = new Cliente { Nome = request.Nome, Email = email, Telefone = request.Telefone };
+        await clientes.AdicionarAsync(cliente);
+        return cliente;
+    }
+
+    private async Task EnviarCodigoAsync(string email, string papel)
+    {
+        var codigo = Random.Shared.Next(0, 10000).ToString("D4");
+
+        await codigos.RemoverAsync(papel, email);
+        await codigos.AdicionarAsync(new CodigoAutenticacao
+        {
+            Papel = papel,
+            Email = email,
+            Codigo = codigo,
+            ExpiraEmUtc = DateTime.UtcNow.AddMinutes(10)
+        });
+        await correio.EnviarCodigoAsync(email, codigo);
+    }
+
+    private async Task ValidarCodigoAsync(string email, string codigo, string papel)
+    {
+        if (!await codigos.ExisteValidoAsync(papel, email, codigo, DateTime.UtcNow))
+        {
+            throw new NaoAutorizadoException("Código inválido ou expirado.");
+        }
+
+        await codigos.RemoverAsync(papel, email);
     }
 }

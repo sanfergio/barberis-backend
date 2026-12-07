@@ -14,7 +14,7 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     public async Task Login_CodigoInvalido_Retorna401()
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
-        var codigo = await factory.SolicitarCodigoAsync(anonimo, BarbeariaWebApplicationFactory.EmailBarbeiro);
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, BarbeariaWebApplicationFactory.EmailBarbeiro, "barbeiro/login");
         var codigoErrado = ((int.Parse(codigo) + 1) % 10000).ToString("D4");
 
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigoErrado));
@@ -27,7 +27,7 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
         var email = $"{Guid.NewGuid():N}@teste.com";
-        var codigo = await factory.SolicitarCodigoAsync(anonimo, email);
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
         var codigoErrado = ((int.Parse(codigo) + 1) % 10000).ToString("D4");
 
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoErrado));
@@ -36,17 +36,42 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     }
 
     [Fact]
-    public async Task LoginBarbeiro_ComContaDeCliente_Retorna401()
+    public async Task LoginBarbeiro_ComEmailDeCliente_Retorna404()
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
         var email = $"{Guid.NewGuid():N}@teste.com";
-        var codigoCadastro = await factory.SolicitarCodigoAsync(anonimo, email);
+        var codigoCadastro = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
         await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigoCadastro));
-        var codigoLogin = await factory.SolicitarCodigoAsync(anonimo, email);
+        var codigoLogin = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/login");
 
         var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(email, codigoLogin));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
+    }
+
+    [Fact]
+    public async Task SolicitarCodigoLogin_ContaInexistente_Retorna404SemEnviarEmail()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = $"{Guid.NewGuid():N}@teste.com";
+
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/login/codigo", new SolicitarCodigoRequest(email));
+
+        Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
+        Assert.False(factory.Codigos.ContainsKey(email));
+    }
+
+    [Fact]
+    public async Task SolicitarCodigoCadastro_EmailJaCadastrado_Retorna409()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, email, "cliente/cadastro");
+        await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, "(11) 98888-0000", codigo));
+
+        var resposta = await anonimo.PostAsJsonAsync("/api/auth/cliente/cadastro/codigo", new SolicitarCodigoRequest(email));
+
+        Assert.Equal(HttpStatusCode.Conflict, resposta.StatusCode);
     }
 
     [Fact]

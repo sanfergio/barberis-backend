@@ -10,7 +10,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Servico> Servicos => Set<Servico>();
     public DbSet<Agendamento> Agendamentos => Set<Agendamento>();
     public DbSet<BloqueioHorario> BloqueiosHorario => Set<BloqueioHorario>();
-    public DbSet<Usuario> Usuarios => Set<Usuario>();
+    public DbSet<Barbeiro> Barbeiros => Set<Barbeiro>();
+    public DbSet<Cliente> Clientes => Set<Cliente>();
     public DbSet<CodigoAutenticacao> CodigosAutenticacao => Set<CodigoAutenticacao>();
     public DbSet<ImagemBarbearia> ImagensBarbearia => Set<ImagemBarbearia>();
     public DbSet<PacoteItem> PacoteItens => Set<PacoteItem>();
@@ -45,15 +46,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .IsUnique()
             .HasFilter($"\"Status\" = '{StatusAgendamento.Confirmado}'");
 
-        modelBuilder.Entity<Usuario>()
-            .HasIndex(u => u.Email)
+        modelBuilder.Entity<Barbeiro>()
+            .HasIndex(b => b.Email)
+            .IsUnique();
+
+        modelBuilder.Entity<Cliente>()
+            .HasIndex(c => c.Email)
             .IsUnique();
 
         modelBuilder.Entity<Barbearia>()
             .HasIndex(b => b.Nickname)
             .IsUnique();
 
+        modelBuilder.Entity<Barbearia>()
+            .HasOne<Barbeiro>()
+            .WithMany()
+            .HasForeignKey(b => b.BarbeiroId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<Agendamento>()
+            .HasOne<Cliente>()
+            .WithMany()
+            .HasForeignKey(a => a.ClienteId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         modelBuilder.Entity<CodigoAutenticacao>()
-            .HasIndex(c => c.Email);
+            .HasIndex(c => new { c.Papel, c.Email });
     }
 }

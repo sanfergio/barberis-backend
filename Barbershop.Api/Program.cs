@@ -59,7 +59,8 @@ builder.Services.AddDbContext<AppDbContext>(options =>
     }
 });
 builder.Services.AddSingleton(_ => TimeZoneInfo.FindSystemTimeZoneById(builder.Configuration["Barbershop:TimeZone"]!));
-builder.Services.AddScoped<IUsuarioRepository, UsuarioRepository>();
+builder.Services.AddScoped<IBarbeiroRepository, BarbeiroRepository>();
+builder.Services.AddScoped<IClienteRepository, ClienteRepository>();
 builder.Services.AddScoped<ICodigoAutenticacaoRepository, CodigoAutenticacaoRepository>();
 builder.Services.AddScoped<IBarbeariaRepository, BarbeariaRepository>();
 builder.Services.AddScoped<IProfissionalRepository, ProfissionalRepository>();

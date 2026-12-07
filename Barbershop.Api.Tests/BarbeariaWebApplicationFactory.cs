@@ -45,8 +45,8 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
             return;
         }
 
-        var barbeiro = new Usuario { Nome = "Barbeiro", Email = EmailBarbeiro, Papel = Papeis.Barbeiro };
-        db.Usuarios.Add(barbeiro);
+        var barbeiro = new Barbeiro { Nome = "Barbeiro", Email = EmailBarbeiro };
+        db.Barbeiros.Add(barbeiro);
         await db.SaveChangesAsync();
 
         db.Barbearias.Add(new Barbearia
@@ -58,7 +58,7 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
             Endereco = "Rua de Teste, 1",
             Latitude = -22.9069,
             Longitude = -43.1094,
-            DonoId = barbeiro.Id
+            BarbeiroId = barbeiro.Id
         });
         await db.SaveChangesAsync();
 
@@ -66,9 +66,9 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
         await db.SaveChangesAsync();
     }
 
-    public async Task<string> SolicitarCodigoAsync(HttpClient client, string email)
+    public async Task<string> SolicitarCodigoAsync(HttpClient client, string email, string rota)
     {
-        var resposta = await client.PostAsJsonAsync("/api/auth/codigo", new SolicitarCodigoRequest(email));
+        var resposta = await client.PostAsJsonAsync($"/api/auth/{rota}/codigo", new SolicitarCodigoRequest(email));
         resposta.EnsureSuccessStatusCode();
         return Codigos[email];
     }
@@ -99,7 +99,7 @@ public static class ClienteApiExtensions
     {
         await factory.GarantirBarbeariaAsync();
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions());
-        var codigo = await factory.SolicitarCodigoAsync(client, BarbeariaWebApplicationFactory.EmailBarbeiro);
+        var codigo = await factory.SolicitarCodigoAsync(client, BarbeariaWebApplicationFactory.EmailBarbeiro, "barbeiro/login");
         var resposta = await client.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigo));
         resposta.EnsureSuccessStatusCode();
         return ComToken(client, (await resposta.Content.ReadFromJsonAsync<SessaoResponse>())!.Token);
@@ -109,7 +109,7 @@ public static class ClienteApiExtensions
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions());
         var email = $"{Guid.NewGuid():N}@teste.com";
-        var codigo = await factory.SolicitarCodigoAsync(client, email);
+        var codigo = await factory.SolicitarCodigoAsync(client, email, "cliente/cadastro");
         var resposta = await client.PostAsJsonAsync("/api/auth/cliente/cadastro", new CadastroRequest("Cliente", email, telefone, codigo));
         resposta.EnsureSuccessStatusCode();
         return ComToken(client, (await resposta.Content.ReadFromJsonAsync<SessaoResponse>())!.Token);

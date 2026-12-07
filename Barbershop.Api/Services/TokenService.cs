@@ -8,17 +8,17 @@ namespace Barbershop.Api.Services;
 
 public class TokenService(IConfiguration configuracao)
 {
-    public string Gerar(Usuario usuario)
+    public string Gerar(IConta conta, string papel)
     {
         var claims = new List<Claim>
         {
-            new(JwtRegisteredClaimNames.Sub, usuario.Id.ToString()),
-            new(JwtRegisteredClaimNames.Name, usuario.Nome),
-            new("role", usuario.Papel)
+            new(JwtRegisteredClaimNames.Sub, conta.Id.ToString()),
+            new(JwtRegisteredClaimNames.Name, conta.Nome),
+            new("role", papel)
         };
-        if (usuario.Telefone is not null)
+        if (conta.Telefone is not null)
         {
-            claims.Add(new Claim("telefone", usuario.Telefone));
+            claims.Add(new Claim("telefone", conta.Telefone));
         }
 
         var chave = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(configuracao["Jwt:Chave"]!));

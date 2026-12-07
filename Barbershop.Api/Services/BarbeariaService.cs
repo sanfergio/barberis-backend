@@ -82,7 +82,7 @@ public class BarbeariaService(
             Endereco = request.Endereco,
             Latitude = request.Latitude,
             Longitude = request.Longitude,
-            DonoId = donoId
+            BarbeiroId = donoId
         };
         await barbearias.AdicionarAsync(barbearia);
 

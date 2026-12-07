@@ -34,7 +34,7 @@ public class AgendamentoService(
         return await agenda.HorariosLivresAsync(barbearia, profissional.Id, data, escolhidos.Sum(s => s.DuracaoMinutos));
     }
 
-    public async Task<AgendamentoResponse> CriarAsync(AgendamentoRequest request, string telefoneDoToken)
+    public async Task<AgendamentoResponse> CriarAsync(AgendamentoRequest request, string telefoneDoToken, int clienteId)
     {
         VerificarTelefone(request.ClienteTelefone, telefoneDoToken);
 
@@ -54,6 +54,7 @@ public class AgendamentoService(
 
             var novo = new Agendamento
             {
+                ClienteId = clienteId,
                 ClienteNome = request.ClienteNome,
                 ClienteTelefone = request.ClienteTelefone,
                 ProfissionalId = profissional.Id,
@@ -104,6 +105,7 @@ public class AgendamentoService(
 
             var agendamento = new Agendamento
             {
+                ClienteId = antigo.ClienteId,
                 ClienteNome = antigo.ClienteNome,
                 ClienteTelefone = antigo.ClienteTelefone,
                 ProfissionalId = antigo.ProfissionalId,

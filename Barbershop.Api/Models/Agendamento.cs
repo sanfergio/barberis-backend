@@ -3,6 +3,7 @@ namespace Barbershop.Api.Models;
 public class Agendamento
 {
     public int Id { get; set; }
+    public int? ClienteId { get; set; }
     public string ClienteNome { get; set; } = string.Empty;
     public string ClienteTelefone { get; set; } = string.Empty;
     public int ProfissionalId { get; set; }

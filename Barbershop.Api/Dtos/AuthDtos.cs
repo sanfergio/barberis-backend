@@ -17,6 +17,6 @@ public record LoginRequest(
 
 public record SessaoResponse(string Token, string Nome, string Papel, string? Telefone)
 {
-    public static SessaoResponse De(Usuario usuario, string token) =>
-        new(token, usuario.Nome, usuario.Papel, usuario.Telefone);
+    public static SessaoResponse De(IConta conta, string papel, string token) =>
+        new(token, conta.Nome, papel, conta.Telefone);
 }

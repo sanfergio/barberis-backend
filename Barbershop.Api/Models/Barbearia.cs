@@ -11,7 +11,7 @@ public class Barbearia
     public double Longitude { get; set; }
     public TimeOnly HoraAbertura { get; set; } = new(9, 0);
     public TimeOnly HoraFechamento { get; set; } = new(19, 0);
-    public int DonoId { get; set; }
+    public int BarbeiroId { get; set; }
     public List<ImagemBarbearia> Imagens { get; set; } = [];
 }
 

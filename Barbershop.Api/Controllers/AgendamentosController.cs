@@ -19,7 +19,7 @@ public class AgendamentosController(AgendamentoService agendamentos) : Controlle
     [HttpPost]
     public async Task<IActionResult> Criar(AgendamentoRequest request)
     {
-        var resposta = await agendamentos.CriarAsync(request, User.TelefoneDoCliente());
+        var resposta = await agendamentos.CriarAsync(request, User.TelefoneDoCliente(), User.UsuarioId());
         return Created($"/api/agendamentos/{resposta.Id}", resposta);
     }
 

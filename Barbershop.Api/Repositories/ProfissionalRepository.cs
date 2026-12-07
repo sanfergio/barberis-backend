@@ -16,7 +16,7 @@ public class ProfissionalRepository(AppDbContext db) : IProfissionalRepository
         db.Profissionais.FirstOrDefaultAsync(p => p.Id == id && p.Ativo);
 
     public Task<Profissional?> BuscarDoDonoAsync(int id, int donoId) =>
-        db.Profissionais.FirstOrDefaultAsync(p => p.Id == id && p.Barbearia.DonoId == donoId);
+        db.Profissionais.FirstOrDefaultAsync(p => p.Id == id && p.Barbearia.BarbeiroId == donoId);
 
     public async Task AdicionarAsync(Profissional profissional)
     {

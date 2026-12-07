@@ -9,7 +9,7 @@ public class BarbeariaRepository(AppDbContext db) : IBarbeariaRepository
     public Task<List<Barbearia>> ListarAsync() => db.Barbearias.ToListAsync();
 
     public Task<List<Barbearia>> ListarDoDonoAsync(int donoId) =>
-        db.Barbearias.Where(b => b.DonoId == donoId).ToListAsync();
+        db.Barbearias.Where(b => b.BarbeiroId == donoId).ToListAsync();
 
     public Task<Barbearia?> BuscarAsync(int id) =>
         db.Barbearias.FirstOrDefaultAsync(b => b.Id == id);
@@ -28,7 +28,7 @@ public class BarbeariaRepository(AppDbContext db) : IBarbeariaRepository
             .FirstOrDefaultAsync(b => b.Nickname == nickname);
 
     public Task<Barbearia?> BuscarDoDonoAsync(int id, int donoId) =>
-        db.Barbearias.FirstOrDefaultAsync(b => b.Id == id && b.DonoId == donoId);
+        db.Barbearias.FirstOrDefaultAsync(b => b.Id == id && b.BarbeiroId == donoId);
 
     public async Task AdicionarAsync(Barbearia barbearia)
     {
