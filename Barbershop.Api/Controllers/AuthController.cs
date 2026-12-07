@@ -1,6 +1,7 @@
 using Barbershop.Api.Dtos;
 using Barbershop.Api.Models;
 using Barbershop.Api.Services;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Barbershop.Api.Controllers;
@@ -38,15 +39,19 @@ public class AuthController(AuthService auth) : ControllerBase
     }
 
     [HttpPost("barbeiro/cadastro")]
+    [EnableRateLimiting("AuthCodeValidation")]
     public Task<IActionResult> CadastrarBarbeiro(CadastroRequest request) => Cadastrar(request, Papeis.Barbeiro);
 
     [HttpPost("barbeiro/login")]
+    [EnableRateLimiting("AuthCodeValidation")]
     public Task<IActionResult> EntrarBarbeiro(LoginRequest request) => Entrar(request, Papeis.Barbeiro);
 
     [HttpPost("cliente/cadastro")]
+    [EnableRateLimiting("AuthCodeValidation")]
     public Task<IActionResult> CadastrarCliente(CadastroRequest request) => Cadastrar(request, Papeis.Cliente);
 
     [HttpPost("cliente/login")]
+    [EnableRateLimiting("AuthCodeValidation")]
     public Task<IActionResult> EntrarCliente(LoginRequest request) => Entrar(request, Papeis.Cliente);
 
     private async Task<IActionResult> Cadastrar(CadastroRequest request, string papel)

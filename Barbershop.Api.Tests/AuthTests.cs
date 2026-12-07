@@ -41,6 +41,24 @@ public class AuthTests(BarbeariaWebApplicationFactory factory) : IClassFixture<B
     }
 
     [Fact]
+    public async Task Login_AposCincoCodigosInvalidos_InvalidaCodigo()
+    {
+        var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());
+        var codigo = await factory.SolicitarCodigoAsync(anonimo, BarbeariaWebApplicationFactory.EmailBarbeiro, "barbeiro/login");
+        var codigoErrado = ((int.Parse(codigo) + 1) % 10000).ToString("D4");
+
+        for (var tentativa = 0; tentativa < 5; tentativa++)
+        {
+            var resposta = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigoErrado));
+            Assert.Equal(HttpStatusCode.Unauthorized, resposta.StatusCode);
+        }
+
+        var codigoCorreto = await anonimo.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(BarbeariaWebApplicationFactory.EmailBarbeiro, codigo));
+
+        Assert.Equal(HttpStatusCode.Unauthorized, codigoCorreto.StatusCode);
+    }
+
+    [Fact]
     public async Task LoginBarbeiro_ComEmailDeCliente_Retorna404()
     {
         var anonimo = factory.CreateClient(new WebApplicationFactoryClientOptions());

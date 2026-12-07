@@ -8,7 +8,8 @@ namespace Barbershop.Api.Repositories;
 public interface ICodigoAutenticacaoRepository
 {
     Task SubstituirAsync(CodigoAutenticacao codigo);
-    Task<bool> ExisteValidoAsync(string papel, string email, string codigo, DateTime agoraUtc);
+    Task<bool> ExisteValidoAsync(string papel, string email, string codigo, DateTime agoraUtc, int maxTentativas);
+    Task RegistrarTentativaFalhaAsync(string papel, string email, DateTime agoraUtc, int maxTentativas);
     Task RemoverAsync(string papel, string email);
 }
 
@@ -25,9 +26,22 @@ public class CodigoAutenticacaoRepository(AppDbContext db) : ICodigoAutenticacao
         await transacao.CommitAsync();
     }
 
-    public Task<bool> ExisteValidoAsync(string papel, string email, string codigo, DateTime agoraUtc) =>
+    public Task<bool> ExisteValidoAsync(string papel, string email, string codigo, DateTime agoraUtc, int maxTentativas) =>
         db.CodigosAutenticacao.AnyAsync(c =>
-            c.Papel == papel && c.Email == email && c.Codigo == codigo && c.ExpiraEmUtc > agoraUtc);
+            c.Papel == papel && c.Email == email && c.Codigo == codigo
+            && c.ExpiraEmUtc > agoraUtc && c.TentativasFalhas < maxTentativas);
+
+    public async Task RegistrarTentativaFalhaAsync(string papel, string email, DateTime agoraUtc, int maxTentativas)
+    {
+        var desafios = db.CodigosAutenticacao.Where(c =>
+            c.Papel == papel && c.Email == email && c.ExpiraEmUtc > agoraUtc
+            && c.TentativasFalhas < maxTentativas);
+        await desafios.ExecuteUpdateAsync(atualizacao =>
+            atualizacao.SetProperty(c => c.TentativasFalhas, c => c.TentativasFalhas + 1));
+        await db.CodigosAutenticacao.Where(c =>
+            c.Papel == papel && c.Email == email && c.TentativasFalhas >= maxTentativas)
+            .ExecuteDeleteAsync();
+    }
 
     public Task RemoverAsync(string papel, string email) =>
         db.CodigosAutenticacao.Where(c => c.Papel == papel && c.Email == email).ExecuteDeleteAsync();
