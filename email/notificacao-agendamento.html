@@ -1,0 +1,23 @@
+<div style="font-family:Arial,sans-serif;font-size:15px;color:#334155;background:#f4f6fa;padding:24px 12px">
+  <div style="max-width:600px;margin:auto;background:#fff;border-radius:12px;overflow:hidden">
+    <div style="background:#0f172a;border-bottom:5px solid #d4af37;padding:24px">
+      <strong style="font-size:24px;letter-spacing:2px;color:#d4af37">BARBERIS</strong>
+      <p style="color:#fff;margin:8px 0 0">{{titulo}}</p>
+    </div>
+    <div style="padding:24px">
+      <p>Olá, {{nome_cliente}}!</p>
+      <p>{{mensagem}}</p>
+      <table style="width:100%;border-collapse:collapse;text-align:left">
+        {{#nome_agendado}}<tr><td style="padding:10px 0;color:#64748b">Cliente</td><td style="padding:10px 0">{{nome_agendado}}</td></tr>{{/nome_agendado}}
+        <tr><td style="padding:10px 0;color:#64748b">Barbearia</td><td style="padding:10px 0"><strong>{{nome_barbearia}}</strong></td></tr>
+        <tr><td style="padding:10px 0;color:#64748b">Profissional</td><td style="padding:10px 0">{{nome_profissional}}</td></tr>
+        <tr><td style="padding:10px 0;color:#64748b">Data e horário</td><td style="padding:10px 0"><strong>{{data_hora}}</strong></td></tr>
+        {{#data_hora_anterior}}<tr><td style="padding:10px 0;color:#64748b">Horário anterior</td><td style="padding:10px 0">{{data_hora_anterior}}</td></tr>{{/data_hora_anterior}}
+        <tr><td style="padding:10px 0;color:#64748b">Serviços</td><td style="padding:10px 0">{{servicos}}</td></tr>
+      </table>
+      <p style="margin-top:24px">Consulte seus agendamentos no Barberis.</p>
+      <a href="https://barberis-frontend.onrender.com/" style="display:inline-block;background:#d4af37;color:#0f172a;text-decoration:none;font-weight:bold;padding:12px 20px;border-radius:8px">Acessar Barberis</a>
+    </div>
+  </div>
+  <p style="max-width:600px;margin:16px auto;color:#64748b;font-size:12px">Esta notificação foi enviada para {{email}} por causa de um agendamento no Barberis.</p>
+</div>

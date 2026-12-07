@@ -1,0 +1,38 @@
+@baseUrl = http://localhost:5000
+@token = token-do-parceiro
+@id = 1
+@tokenCliente = token-do-cliente
+
+### Caixa do parceiro autenticado (use tokenCliente para a caixa do cliente)
+GET {{baseUrl}}/api/notificacoes
+Authorization: Bearer {{token}}
+
+### Caixa do cliente autenticado
+GET {{baseUrl}}/api/notificacoes
+Authorization: Bearer {{tokenCliente}}
+
+### Cancelar agendamento como parceiro
+POST {{baseUrl}}/api/agenda/agendamentos/{{id}}/cancelar
+Authorization: Bearer {{token}}
+
+### Remarcar agendamento como parceiro
+POST {{baseUrl}}/api/agenda/agendamentos/{{id}}/remarcar
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "dataHoraInicio": "2027-03-20T14:00:00"
+}
+
+### Marcar uma notificação como lida
+POST {{baseUrl}}/api/notificacoes/{{id}}/lida
+Authorization: Bearer {{token}}
+
+### Fluxo de atualizações em tempo real
+GET {{baseUrl}}/api/notificacoes/fluxo
+Authorization: Bearer {{token}}
+Accept: text/event-stream
+
+### Lembretes das próximas 24 horas
+GET {{baseUrl}}/api/notificacoes/lembretes
+Authorization: Bearer {{token}}

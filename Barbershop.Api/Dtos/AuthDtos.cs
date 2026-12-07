@@ -7,7 +7,8 @@ public record CadastroRequest(
     [Required, StringLength(80)] string Nome,
     [Required, EmailAddress, StringLength(120)] string Email,
     [Required, Phone] string Telefone,
-    [Required, RegularExpression(@"^\d{4}$")] string Codigo);
+    [Required, RegularExpression(@"^\d{4}$")] string Codigo,
+    string? VersaoTermos = null);
 
 public record SolicitarCodigoRequest([Required, EmailAddress, StringLength(120)] string Email);
 

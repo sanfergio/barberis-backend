@@ -10,6 +10,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Profissional> Profissionais => Set<Profissional>();
     public DbSet<Servico> Servicos => Set<Servico>();
     public DbSet<Agendamento> Agendamentos => Set<Agendamento>();
+    public DbSet<NotificacaoAgendamento> NotificacoesAgendamento => Set<NotificacaoAgendamento>();
     public DbSet<BloqueioHorario> BloqueiosHorario => Set<BloqueioHorario>();
     public DbSet<Barbeiro> Barbeiros => Set<Barbeiro>();
     public DbSet<Cliente> Clientes => Set<Cliente>();
@@ -114,6 +115,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             .IsUnique()
             .HasFilter($"\"Status\" = '{StatusAgendamento.Confirmado}'");
 
+        modelBuilder.Entity<Agendamento>()
+            .HasIndex(a => new { a.Status, a.LembreteEnviadoEmUtc, a.DataHoraInicio });
+
+        modelBuilder.Entity<NotificacaoAgendamento>(entity =>
+        {
+            entity.HasOne(n => n.Agendamento).WithMany().HasForeignKey(n => n.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(n => n.NovoAgendamento).WithMany().HasForeignKey(n => n.NovoAgendamentoId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(n => new { n.AgendamentoId, n.Tipo });
+            entity.HasIndex(n => n.EnviadoEmUtc);
+        });
+
         modelBuilder.Entity<Barbeiro>()
             .HasIndex(b => b.Email)
             .IsUnique();
@@ -121,6 +133,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         modelBuilder.Entity<Cliente>()
             .HasIndex(c => c.Email)
             .IsUnique();
+
+        modelBuilder.Entity<Cliente>()
+            .Property(c => c.VersaoTermosAceitos)
+            .HasMaxLength(20);
 
         modelBuilder.Entity<Barbearia>()
             .HasIndex(b => b.Nickname)

@@ -10,18 +10,19 @@ public class AgendamentoService(
     IBarbeariaRepository barbearias,
     IProfissionalRepository profissionais,
     IServicoRepository servicos,
-    AgendaService agenda)
+    AgendaService agenda,
+    INotificacoesService notificacoes,
+    ILogger<AgendamentoService> logger)
 {
     private const string HorarioOcupado = "Horário já ocupado.";
 
-    public async Task<List<AgendamentoResponse>> ListarDoClienteAsync(string telefone)
+    public async Task<List<AgendamentoResponse>> ListarDoClienteAsync(int clienteId, string telefone)
     {
-        var agora = DateTimeOffset.UtcNow;
-        var agendamentos = await agendas.ListarConfirmadosDoClienteAsync(telefone);
+        await agendas.ConcluirVencidosAsync(DateTimeOffset.UtcNow);
+        var agendamentos = await agendas.ListarDoClienteAsync(clienteId, telefone);
 
         return agendamentos
-            .Where(a => a.DataHoraInicio >= agora)
-            .OrderBy(a => a.DataHoraInicio)
+            .OrderByDescending(a => a.DataHoraInicio)
             .Select(a => AgendamentoResponse.De(a, agenda.Fuso))
             .ToList();
     }
@@ -42,7 +43,7 @@ public class AgendamentoService(
 
         var inicio = agenda.ParaUtc(request.DataHoraInicio);
 
-        var agendamento = await agendas.ExecutarSerializavelAsync(async () =>
+        var (agendamento, donoId) = await agendas.ExecutarSerializavelAsync(async () =>
         {
             var (profissional, escolhidos) = await BuscarProfissionalEServicosAsync(request.ProfissionalId, request.ServicoIds);
             var itens = CriarItens(escolhidos);
@@ -70,64 +71,123 @@ public class AgendamentoService(
                 CriadoEm = DateTimeOffset.UtcNow
             };
             await SalvarNovoAsync(novo);
-            return novo;
+            notificacoes.Registrar(new NotificacaoAgendamento { AgendamentoId = novo.Id, Tipo = StatusAgendamento.Confirmado, CriadoEmUtc = DateTimeOffset.UtcNow, DataHoraEventoUtc = novo.DataHoraInicio });
+            await agendas.SalvarAsync();
+            return (novo, barbearia.BarbeiroId);
         });
 
+        notificacoes.Publicar(donoId, agendamento.ClienteId);
         return AgendamentoResponse.De(agendamento, agenda.Fuso);
     }
 
-    public async Task<AgendamentoResponse> CancelarAsync(int id, CancelarAgendamentoRequest request, string telefoneDoToken)
+    public async Task<AgendamentoResponse> CancelarAsync(int id, CancelarAgendamentoRequest request, string telefoneDoToken, int clienteId)
     {
         VerificarTelefone(request.ClienteTelefone, telefoneDoToken);
 
-        var agendamento = await BuscarDoClienteAsync(id, telefoneDoToken);
-        agendamento.Status = StatusAgendamento.Cancelado;
-        await agendas.SalvarAsync();
-
-        return AgendamentoResponse.De(agendamento, agenda.Fuso);
+        return await CancelarAsync(() => BuscarDoClienteAsync(id, clienteId, telefoneDoToken));
     }
 
-    public async Task<AgendamentoResponse> RemarcarAsync(int id, RemarcarAgendamentoRequest request, string telefoneDoToken)
+    public async Task<AgendamentoResponse> CancelarPeloParceiroAsync(int id, int donoId)
     {
-        VerificarTelefone(request.ClienteTelefone, telefoneDoToken);
+        return await CancelarAsync(() => BuscarDoDonoAsync(id, donoId));
+    }
 
-        var antigo = await BuscarDoClienteAsync(id, telefoneDoToken);
-        var inicio = agenda.ParaUtc(request.DataHoraInicio);
-        var fim = inicio.AddMinutes(DuracaoTotal(antigo.Itens));
-        var barbearia = await BuscarBarbeariaAsync(antigo.Profissional.BarbeariaId);
-        VerificarFuncionamento(barbearia, inicio, fim);
-
-        var novo = await agendas.ExecutarSerializavelAsync(async () =>
+    private async Task<AgendamentoResponse> CancelarAsync(Func<Task<Agendamento>> buscar)
+    {
+        var (agendamento, donoId) = await agendas.ExecutarSerializavelAsync(async () =>
         {
+            var atual = await buscar();
+            var barbearia = await BuscarBarbeariaAsync(atual.Profissional.BarbeariaId);
+            atual.Status = StatusAgendamento.Cancelado;
+            notificacoes.Registrar(new NotificacaoAgendamento { AgendamentoId = atual.Id, Tipo = StatusAgendamento.Cancelado, CriadoEmUtc = DateTimeOffset.UtcNow, DataHoraEventoUtc = atual.DataHoraInicio });
+            if (atual.ClienteId == null)
+                logger.LogWarning("Agendamento {AgendamentoId} cancelado sem cliente vinculado para notificação por e-mail.", atual.Id);
+            await agendas.SalvarAsync();
+            return (atual, barbearia.BarbeiroId);
+        });
+
+        notificacoes.Publicar(donoId, agendamento.ClienteId);
+        return AgendamentoResponse.De(agendamento, agenda.Fuso);
+    }
+
+    public async Task<AgendamentoResponse> RemarcarAsync(int id, RemarcarAgendamentoRequest request, string telefoneDoToken, int clienteId)
+    {
+        VerificarTelefone(request.ClienteTelefone, telefoneDoToken);
+
+        return await RemarcarAsync(() => BuscarParaRemarcarDoClienteAsync(id, clienteId, telefoneDoToken), request.DataHoraInicio);
+    }
+
+    public async Task<AgendamentoResponse> RemarcarPeloParceiroAsync(int id, DateTime dataHoraInicio, int donoId)
+    {
+        return await RemarcarAsync(() => BuscarParaRemarcarDoDonoAsync(id, donoId), dataHoraInicio);
+    }
+
+    private async Task<AgendamentoResponse> RemarcarAsync(Func<Task<Agendamento>> buscar, DateTime dataHoraInicio)
+    {
+        var inicio = agenda.ParaUtc(dataHoraInicio);
+        if (inicio <= DateTimeOffset.UtcNow)
+            throw new ValidacaoException("Escolha um horário futuro.");
+        var (novo, donoId) = await agendas.ExecutarSerializavelAsync(async () =>
+        {
+            var antigo = await buscar();
+            var fim = inicio.AddMinutes(DuracaoTotal(antigo.Itens));
+            var barbearia = await BuscarBarbeariaAsync(antigo.Profissional.BarbeariaId);
+            VerificarFuncionamento(barbearia, inicio, fim);
             if (await profissionais.BuscarAtivoAsync(antigo.ProfissionalId) is null)
             {
                 throw new NaoEncontradoException("Barbeiro não encontrado.");
             }
-            antigo.Status = StatusAgendamento.Remarcado;
-            await agendas.SalvarAsync();
-
-            if (await agenda.HorarioOcupadoAsync(antigo.ProfissionalId, inicio, fim))
+            if (await agenda.HorarioOcupadoAsync(antigo.ProfissionalId, inicio, fim, antigo.Id))
             {
                 throw new ConflitoException(HorarioOcupado);
             }
 
-            var agendamento = new Agendamento
+            var dataAnterior = antigo.DataHoraInicio;
+            Agendamento agendamento;
+            if (antigo.Status == StatusAgendamento.Confirmado && antigo.DataHoraFim > DateTimeOffset.UtcNow)
             {
-                ClienteId = antigo.ClienteId,
-                ClienteNome = antigo.ClienteNome,
-                ClienteTelefone = antigo.ClienteTelefone,
-                ProfissionalId = antigo.ProfissionalId,
-                Profissional = antigo.Profissional,
-                Itens = CopiarItens(antigo.Itens),
-                DataHoraInicio = inicio,
-                DataHoraFim = fim,
-                Status = StatusAgendamento.Confirmado,
-                CriadoEm = DateTimeOffset.UtcNow
-            };
-            await SalvarNovoAsync(agendamento);
-            return agendamento;
+                await notificacoes.PreservarHorariosAsync(antigo.Id);
+                antigo.DataHoraInicio = inicio;
+                antigo.DataHoraFim = fim;
+                antigo.LembreteEnviadoEmUtc = null;
+                antigo.LembreteReservadoAteUtc = null;
+                agendamento = antigo;
+            }
+            else
+            {
+                if (antigo.Status == StatusAgendamento.Confirmado)
+                    antigo.Status = StatusAgendamento.Concluido;
+                agendamento = new Agendamento
+                {
+                    ClienteId = antigo.ClienteId,
+                    ClienteNome = antigo.ClienteNome,
+                    ClienteTelefone = antigo.ClienteTelefone,
+                    ProfissionalId = antigo.ProfissionalId,
+                    Profissional = antigo.Profissional,
+                    Itens = CopiarItens(antigo.Itens),
+                    DataHoraInicio = inicio,
+                    DataHoraFim = fim,
+                    Status = StatusAgendamento.Confirmado,
+                    CriadoEm = DateTimeOffset.UtcNow
+                };
+                await SalvarNovoAsync(agendamento);
+            }
+            notificacoes.Registrar(new NotificacaoAgendamento
+            {
+                AgendamentoId = antigo.Id,
+                NovoAgendamentoId = agendamento.Id == antigo.Id ? null : agendamento.Id,
+                Tipo = StatusAgendamento.Remarcado,
+                CriadoEmUtc = DateTimeOffset.UtcNow,
+                DataHoraEventoUtc = inicio,
+                DataHoraAnteriorUtc = dataAnterior
+            });
+            await agendas.SalvarAsync();
+            if (antigo.ClienteId == null)
+                logger.LogWarning("Agendamento {AgendamentoId} remarcado sem cliente vinculado para notificação por e-mail.", antigo.Id);
+            return (agendamento, barbearia.BarbeiroId);
         });
 
+        notificacoes.Publicar(donoId, novo.ClienteId);
         return AgendamentoResponse.De(novo, agenda.Fuso);
     }
 
@@ -193,7 +253,19 @@ public class AgendamentoService(
     private async Task<Barbearia> BuscarBarbeariaAsync(int id) =>
         await barbearias.BuscarAsync(id) ?? throw new NaoEncontradoException("Barbearia não encontrada.");
 
-    private async Task<Agendamento> BuscarDoClienteAsync(int id, string telefone) =>
-        await agendas.BuscarConfirmadoDoClienteAsync(id, telefone)
+    private async Task<Agendamento> BuscarDoClienteAsync(int id, int clienteId, string telefone) =>
+        await agendas.BuscarConfirmadoDoClienteAsync(id, clienteId, telefone)
+            ?? throw new NaoEncontradoException("Agendamento não encontrado.");
+
+    private async Task<Agendamento> BuscarDoDonoAsync(int id, int donoId) =>
+        await agendas.BuscarConfirmadoDoDonoAsync(id, donoId)
+            ?? throw new NaoEncontradoException("Agendamento não encontrado.");
+
+    private async Task<Agendamento> BuscarParaRemarcarDoClienteAsync(int id, int clienteId, string telefone) =>
+        await agendas.BuscarDoClienteAsync(id, clienteId, telefone)
+            ?? throw new NaoEncontradoException("Agendamento não encontrado.");
+
+    private async Task<Agendamento> BuscarParaRemarcarDoDonoAsync(int id, int donoId) =>
+        await agendas.BuscarDoDonoAsync(id, donoId)
             ?? throw new NaoEncontradoException("Agendamento não encontrado.");
 }

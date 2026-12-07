@@ -34,7 +34,7 @@ Registro das decisões técnicas e de gestão do projeto. A fonte de cada entrad
 ## TP5: Entrega e governança
 
 - Pipeline de CI/CD em GitHub Actions para os três repositórios (`pipeline/README.md`).
-- Sem deploy por enquanto: a hospedagem (Azure ou outra) ainda não foi decidida, e a premissa do TP3 fica em aberto. O banco continua SQLite local.
+- Conforme informação do responsável, Render está configurado para autodeploy após a pipeline passar; essa configuração é externa aos workflows e não foi verificada diretamente. O banco de produção depende da configuração `DATABASE_URL`.
 - Dockerfile em cada repositório: backend com estágio de teste, frontend com Nginx e proxy `/api`, mobile com geração do APK dentro do container. As imagens são construídas e testadas no pipeline, sem publicação.
 - Avaliação de riscos com mitigações (`governanca/avaliacao-riscos.md`).
 - Política de revisão humana (`governanca/politica-revisao-humana.md`).

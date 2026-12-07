@@ -2,6 +2,11 @@ using Barbershop.Api.Dtos;
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
 using System.Net.Http.Json;
+using Barbershop.Api.Data;
+using Barbershop.Api.Models;
+using Barbershop.Api.Repositories;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Barbershop.Api.Tests;
 
@@ -174,6 +179,72 @@ public class AgendamentosTests(BarbeariaWebApplicationFactory factory) : IClassF
     }
 
     [Fact]
+    public async Task AgendaDoParceiro_ExibeCanceladosENovoHorario()
+    {
+        var servicoId = await _barbeiro.CriarServicoAsync(30);
+        var cancelado = await (await _cliente.AgendarAsync(servicoId, "2027-03-16T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        var antigo = await (await _cliente.AgendarAsync(servicoId, "2027-03-16T11:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+
+        Assert.Equal(HttpStatusCode.OK, (await _cliente.PostAsJsonAsync($"/api/agendamentos/{cancelado!.Id}/cancelar", new CancelarAgendamentoRequest("(11) 99999-0000"))).StatusCode);
+        var resposta = await _cliente.PostAsJsonAsync($"/api/agendamentos/{antigo!.Id}/remarcar", new RemarcarAgendamentoRequest("(11) 99999-0000", DateTime.Parse("2027-03-16T14:00:00")));
+        Assert.Equal(HttpStatusCode.OK, resposta.StatusCode);
+        var novo = await resposta.Content.ReadFromJsonAsync<AgendamentoResponse>();
+
+        foreach (var rota in new[] { "/api/agenda", "/api/agenda/semana" })
+        {
+            var lista = await _barbeiro.GetFromJsonAsync<List<AgendamentoResponse>>($"{rota}?profissionalId={BarbeariaWebApplicationFactory.ProfissionalSeedId}&data=2027-03-16");
+            Assert.Contains(lista!, a => a.Id == cancelado.Id && a.Status == "cancelado");
+            Assert.Equal(antigo.Id, novo!.Id);
+            Assert.Contains(lista!, a => a.Id == novo!.Id && a.Status == "confirmado");
+        }
+        var dias = await _barbeiro.GetFromJsonAsync<List<DiaAgendaResponse>>($"/api/agenda/mes?profissionalId={BarbeariaWebApplicationFactory.ProfissionalSeedId}&data=2027-03-16");
+        var dia = Assert.Single(dias!, d => d.Data == "2027-03-16");
+        Assert.True(dia.Agendado);
+        Assert.True(dia.Cancelado);
+        Assert.True(dia.Confirmado);
+        Assert.False(dia.Concluido);
+
+        var horarios = await _cliente.GetFromJsonAsync<List<DateTimeOffset>>($"/api/horarios-disponiveis?profissionalId={BarbeariaWebApplicationFactory.ProfissionalSeedId}&data=2027-03-16&servicoIds={servicoId}");
+        Assert.Contains(horarios!, h => h.Hour == 10);
+        Assert.Contains(horarios!, h => h.Hour == 11);
+        Assert.DoesNotContain(horarios!, h => h.Hour == 14 && h.Minute == 0);
+    }
+
+    [Fact]
+    public async Task CalendarioMensal_DistingueStatusECombinaEstadosNoMesmoDia()
+    {
+        using var isolada = new BarbeariaWebApplicationFactory();
+        using var barbeiro = await isolada.BarbeiroAsync();
+        using var escopo = isolada.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+        var inicio = new DateTimeOffset(2027, 5, 5, 13, 0, 0, TimeSpan.Zero);
+        foreach (var (data, status) in new[]
+        {
+            (inicio, StatusAgendamento.Confirmado),
+            (inicio.AddHours(1), StatusAgendamento.Concluido),
+            (inicio.AddHours(2), StatusAgendamento.Cancelado),
+            (inicio.AddDays(1), StatusAgendamento.Concluido),
+            (inicio.AddDays(2), StatusAgendamento.Confirmado),
+            (inicio.AddDays(3), StatusAgendamento.Cancelado)
+        })
+            db.Agendamentos.Add(new Agendamento { ClienteNome = "Teste", ProfissionalId = 1, DataHoraInicio = data, DataHoraFim = data.AddMinutes(30), Status = status, CriadoEm = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+
+        var dias = (await barbeiro.GetFromJsonAsync<List<DiaAgendaResponse>>("/api/agenda/mes?profissionalId=1&data=2027-05-01"))!;
+        var misto = Assert.Single(dias, d => d.Data == "2027-05-05");
+        Assert.True(misto.Confirmado && misto.Concluido && misto.Cancelado);
+        var concluido = Assert.Single(dias, d => d.Data == "2027-05-06");
+        Assert.True(concluido.Concluido && concluido.Agendado);
+        Assert.False(concluido.Confirmado || concluido.Cancelado);
+        var confirmado = Assert.Single(dias, d => d.Data == "2027-05-07");
+        Assert.True(confirmado.Confirmado && confirmado.Agendado);
+        Assert.False(confirmado.Concluido || confirmado.Cancelado);
+        var cancelado = Assert.Single(dias, d => d.Data == "2027-05-08");
+        Assert.True(cancelado.Cancelado);
+        Assert.False(cancelado.Confirmado || cancelado.Concluido || cancelado.Agendado);
+    }
+
+    [Fact]
     public async Task RemarcarAgendamento_HorarioOcupado_Retorna409()
     {
         var servicoId = await _barbeiro.CriarServicoAsync();
@@ -195,5 +266,87 @@ public class AgendamentosTests(BarbeariaWebApplicationFactory factory) : IClassF
         var lista = await cliente.GetFromJsonAsync<List<AgendamentoResponse>>("/api/agendamentos");
 
         Assert.Single(lista!);
+    }
+
+    [Fact]
+    public async Task Conclusao_RespeitaFimEStatus()
+    {
+        using var isolada = new BarbeariaWebApplicationFactory();
+        using var barbeiro = await isolada.BarbeiroAsync();
+        using var cliente = await isolada.ClienteAsync();
+        var servico = await barbeiro.CriarServicoAsync(30);
+        var expirado = await (await cliente.AgendarAsync(servico, "2027-04-01T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        var emAndamento = await (await cliente.AgendarAsync(servico, "2027-04-01T11:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        var cancelado = await (await cliente.AgendarAsync(servico, "2027-04-01T12:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/agendamentos/{cancelado!.Id}/cancelar", new CancelarAgendamentoRequest("(11) 99999-0000"))).StatusCode);
+        using var escopo = isolada.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+        var agora = new DateTimeOffset(2027, 4, 1, 13, 30, 0, TimeSpan.Zero);
+        Assert.Equal(1, await escopo.ServiceProvider.GetRequiredService<IAgendaRepository>().ConcluirVencidosAsync(agora));
+        var estados = await db.Agendamentos.AsNoTracking().ToDictionaryAsync(a => a.Id, a => a.Status);
+        Assert.Equal(StatusAgendamento.Concluido, estados[expirado!.Id]);
+        Assert.Equal(StatusAgendamento.Confirmado, estados[emAndamento!.Id]);
+        Assert.Equal(StatusAgendamento.Cancelado, estados[cancelado.Id]);
+        var remarcacao = await barbeiro.PostAsJsonAsync($"/api/agenda/agendamentos/{expirado.Id}/remarcar",
+            new RemarcarParceiroRequest(DateTime.Parse("2027-04-01T15:00:00")));
+        Assert.Equal(HttpStatusCode.OK, remarcacao.StatusCode);
+        var novo = await remarcacao.Content.ReadFromJsonAsync<AgendamentoResponse>();
+        Assert.NotEqual(expirado.Id, novo!.Id);
+        Assert.Equal(StatusAgendamento.Confirmado, novo.Status);
+        Assert.Equal(StatusAgendamento.Concluido, await db.Agendamentos.AsNoTracking().Where(a => a.Id == expirado.Id).Select(a => a.Status).SingleAsync());
+    }
+
+    [Fact]
+    public async Task RemarcacoesRepetidas_PreservamHorariosDasNotificacoesEEmails()
+    {
+        using var isolada = new BarbeariaWebApplicationFactory();
+        using var barbeiro = await isolada.BarbeiroAsync();
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        using var cliente = await isolada.ClienteAsync(email: email);
+        var servico = await barbeiro.CriarServicoAsync(30);
+        var criado = await (await cliente.AgendarAsync(servico, "2027-04-02T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        var primeira = await cliente.PostAsJsonAsync($"/api/agendamentos/{criado!.Id}/remarcar",
+            new RemarcarAgendamentoRequest("(11) 99999-0000", DateTime.Parse("2027-04-02T11:00:00")));
+        var segunda = await barbeiro.PostAsJsonAsync($"/api/agenda/agendamentos/{criado.Id}/remarcar",
+            new RemarcarParceiroRequest(DateTime.Parse("2027-04-02T12:00:00")));
+        Assert.Equal(HttpStatusCode.OK, primeira.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, segunda.StatusCode);
+        var lista = (await cliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!;
+        var eventos = lista.Where(n => n.Tipo == "remarcado").OrderBy(n => n.Id).ToList();
+        Assert.Equal(2, eventos.Count);
+        Assert.Equal(10, eventos[0].DataHoraAnterior!.Value.Hour);
+        Assert.Equal(11, eventos[0].DataHora.Hour);
+        Assert.Equal(11, eventos[1].DataHoraAnterior!.Value.Hour);
+        Assert.Equal(12, eventos[1].DataHora.Hour);
+        Assert.Equal(10, Assert.Single(lista, n => n.Tipo == "confirmado").DataHora.Hour);
+        using var escopo = isolada.Services.CreateScope();
+        await escopo.ServiceProvider.GetRequiredService<Barbershop.Api.Services.LembreteAgendamentoService>().EnviarPendentesAsync();
+        var emails = isolada.Lembretes.Where(e => e.Email == email && e.Titulo == "Agendamento remarcado").ToList();
+        Assert.Equal(2, emails.Count);
+        Assert.Contains(emails, e => e.DataHoraAnterior == "02/04/2027 às 10:00" && e.DataHora == "02/04/2027 às 11:00");
+        Assert.Contains(emails, e => e.DataHoraAnterior == "02/04/2027 às 11:00" && e.DataHora == "02/04/2027 às 12:00");
+        Assert.Equal(HttpStatusCode.OK, (await barbeiro.PostAsync($"/api/agenda/agendamentos/{criado.Id}/cancelar", null)).StatusCode);
+        var reativado = await cliente.PostAsJsonAsync($"/api/agendamentos/{criado.Id}/remarcar",
+            new RemarcarAgendamentoRequest("(11) 99999-0000", DateTime.Parse("2027-04-02T13:00:00")));
+        Assert.Equal(HttpStatusCode.OK, reativado.StatusCode);
+        var novo = await reativado.Content.ReadFromJsonAsync<AgendamentoResponse>();
+        Assert.NotEqual(criado.Id, novo!.Id);
+        Assert.Equal("confirmado", novo.Status);
+    }
+
+    [Fact]
+    public async Task HistoricoERemarcacao_IsolamContasComMesmoTelefone()
+    {
+        using var isolada = new BarbeariaWebApplicationFactory();
+        using var barbeiro = await isolada.BarbeiroAsync();
+        using var cliente = await isolada.ClienteAsync();
+        using var outro = await isolada.ClienteAsync();
+        var servico = await barbeiro.CriarServicoAsync(30);
+        var criado = await (await cliente.AgendarAsync(servico, "2027-04-03T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/agendamentos/{criado!.Id}/cancelar", new CancelarAgendamentoRequest("(11) 99999-0000"))).StatusCode);
+        Assert.Empty((await outro.GetFromJsonAsync<List<AgendamentoResponse>>("/api/agendamentos"))!);
+        var resposta = await outro.PostAsJsonAsync($"/api/agendamentos/{criado.Id}/remarcar",
+            new RemarcarAgendamentoRequest("(11) 99999-0000", DateTime.Parse("2027-04-03T11:00:00")));
+        Assert.Equal(HttpStatusCode.NotFound, resposta.StatusCode);
     }
 }

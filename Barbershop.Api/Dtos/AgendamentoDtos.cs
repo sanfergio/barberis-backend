@@ -30,6 +30,19 @@ public record CancelarAgendamentoRequest([Required, Phone] string ClienteTelefon
 
 public record RemarcarAgendamentoRequest([Required, Phone] string ClienteTelefone, DateTime DataHoraInicio);
 
+public sealed record RemarcarParceiroRequest([Required] DateTime? DataHoraInicio);
+
+public sealed record DiaAgendaResponse(string Data, bool Agendado, bool Cancelado, bool Confirmado, bool Concluido);
+
+public sealed record LembreteParceiroResponse(
+    int Id,
+    string Barbearia,
+    string Cliente,
+    string Profissional,
+    List<string> Servicos,
+    DateTimeOffset DataHoraInicio,
+    bool EmailEnviado);
+
 public record AgendamentoItemResponse(int ServicoId, string Nome, decimal Preco, int DuracaoMinutos)
 {
     public static AgendamentoItemResponse De(AgendamentoItem item) =>
