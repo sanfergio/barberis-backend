@@ -6,7 +6,7 @@ namespace Barbershop.Api.Repositories;
 
 public class BarbeariaRepository(AppDbContext db) : IBarbeariaRepository
 {
-    public Task<List<Barbearia>> ListarAsync() => db.Barbearias.Where(b => b.AdsStatus).ToListAsync();
+    public Task<List<Barbearia>> ListarAsync() => db.Barbearias.Include(b => b.Imagens).Where(b => b.AdsStatus).ToListAsync();
 
     public Task<List<Barbearia>> ListarDoDonoAsync(int donoId) =>
         db.Barbearias.Where(b => b.BarbeiroId == donoId).ToListAsync();
@@ -33,6 +33,9 @@ public class BarbeariaRepository(AppDbContext db) : IBarbeariaRepository
     public Task<Barbearia?> BuscarDoDonoAsync(int id, int donoId) =>
         db.Barbearias.FirstOrDefaultAsync(b => b.Id == id && b.BarbeiroId == donoId);
 
+    public Task<Barbearia?> BuscarDoDonoComImagensAsync(int id, int donoId) =>
+        db.Barbearias.Include(b => b.Imagens).FirstOrDefaultAsync(b => b.Id == id && b.BarbeiroId == donoId);
+
     public async Task AdicionarAsync(Barbearia barbearia)
     {
         db.Barbearias.Add(barbearia);
@@ -42,6 +45,12 @@ public class BarbeariaRepository(AppDbContext db) : IBarbeariaRepository
     public async Task AdicionarImagemAsync(ImagemBarbearia imagem)
     {
         db.ImagensBarbearia.Add(imagem);
+        await db.SaveChangesAsync();
+    }
+
+    public async Task RemoverImagemAsync(ImagemBarbearia imagem)
+    {
+        db.ImagensBarbearia.Remove(imagem);
         await db.SaveChangesAsync();
     }
 

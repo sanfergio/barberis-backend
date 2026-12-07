@@ -35,7 +35,28 @@ public class BarbeariaWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<IEmailService>(new EmailFalsoService(Codigos));
             services.RemoveAll<IEnderecoService>();
             services.AddSingleton<IEnderecoService>(new EnderecoService(new HttpClient(new ViaCepFalsoHandler()), Microsoft.Extensions.Logging.Abstractions.NullLogger<EnderecoService>.Instance));
+            services.RemoveAll<IImagemStorage>();
+            services.AddSingleton<IImagemStorage, ImagemStorageFalso>();
         });
+    }
+
+    public class ImagemStorageFalso : IImagemStorage
+    {
+        public ConcurrentDictionary<string, byte[]> Arquivos { get; } = new();
+        public async Task EnviarAsync(string chave, Stream arquivo, string tipo)
+        {
+            using var copia = new MemoryStream();
+            await arquivo.CopyToAsync(copia);
+            Arquivos[chave] = copia.ToArray();
+        }
+
+        public Task RemoverAsync(string chave)
+        {
+            Arquivos.TryRemove(chave, out _);
+            return Task.CompletedTask;
+        }
+
+        public string Url(string valor) => ImagemStorage.Chave(valor) is { } chave ? $"https://storage.teste/{chave}" : valor;
     }
 
     public async Task GarantirBarbeariaAsync()

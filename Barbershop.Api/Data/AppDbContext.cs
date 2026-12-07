@@ -17,6 +17,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<ImagemBarbearia> ImagensBarbearia => Set<ImagemBarbearia>();
     public DbSet<PacoteItem> PacoteItens => Set<PacoteItem>();
     public DbSet<AgendamentoItem> AgendamentoItens => Set<AgendamentoItem>();
+    public DbSet<Avaliacao> Avaliacoes => Set<Avaliacao>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -70,6 +71,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<Avaliacao>(entity =>
+        {
+            entity.ToTable("Avaliacoes", tabela =>
+            {
+                tabela.HasCheckConstraint("CK_Avaliacoes_Nota", "\"Nota\" BETWEEN 1 AND 5");
+                tabela.HasCheckConstraint("CK_Avaliacoes_Comentario", "length(trim(\"Comentario\")) BETWEEN 1 AND 500");
+            });
+            entity.Property(a => a.Comentario).HasMaxLength(500).IsRequired();
+            entity.HasOne(a => a.Barbearia).WithMany().HasForeignKey(a => a.BarbeariaId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(a => a.Cliente).WithMany().HasForeignKey(a => a.ClienteId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(a => a.Profissional).WithMany()
+                .HasForeignKey(a => new { a.BarbeariaId, a.ProfissionalId })
+                .HasPrincipalKey(p => new { p.BarbeariaId, p.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(a => new { a.BarbeariaId, a.Id });
+        });
+
         modelBuilder.Entity<PacoteItem>()
             .HasIndex(i => new { i.PacoteId, i.ServicoId })
             .IsUnique();

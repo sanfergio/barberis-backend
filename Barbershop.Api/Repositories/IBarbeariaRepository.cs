@@ -12,7 +12,9 @@ public interface IBarbeariaRepository
     Task<Barbearia?> BuscarPorNicknameAsync(string nickname);
     Task<Barbearia?> BuscarComPerfilPorNicknameAsync(string nickname);
     Task<Barbearia?> BuscarDoDonoAsync(int id, int donoId);
+    Task<Barbearia?> BuscarDoDonoComImagensAsync(int id, int donoId);
     Task AdicionarAsync(Barbearia barbearia);
     Task AdicionarImagemAsync(ImagemBarbearia imagem);
+    Task RemoverImagemAsync(ImagemBarbearia imagem);
     Task SalvarAsync();
 }

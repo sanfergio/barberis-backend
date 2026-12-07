@@ -41,6 +41,9 @@ Preencha as variáveis:
 - `DATABASE_URL`: connection string PostgreSQL do Neon (use a versão pooled, com `-pooler` no host). Se estiver vazia ou ausente, a API usa o SQLite local.
 - `Jwt__Chave`: chave de assinatura do JWT, com pelo menos 32 caracteres.
 - `EmailJs__ServiceId`, `EmailJs__TemplateId`, `EmailJs__PublicKey` e `EmailJs__PrivateKey`: credenciais do EmailJS, usadas para enviar o código de 4 dígitos no login e no cadastro. O template precisa das variáveis `{{to_email}}` e `{{codigo}}`, e a opção de acesso à API para aplicações não-browser deve estar ativada.
+- `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_ENDPOINT_URL_S3` e `AWS_REGION`: credenciais e endpoint do Neon Object Storage para a branch usada pelo banco. Em produção, configure essas variáveis no ambiente do backend, sem adicioná-las ao repositório.
+
+O bucket privado `uploads` é declarado em `neon.ts`. Depois de vincular a branch, `neon deploy` o cria e grava as variáveis em `.env.local` na raiz do backend. Ao executar a API na raiz do backend ou em `Barbershop.Api`, apenas as variáveis `AWS_*` desse arquivo são carregadas se ainda não estiverem no ambiente; o `DATABASE_URL` existente não é substituído. Mantenha `.env.local` privado.
 
 ## Banco de dados
 
@@ -54,9 +57,15 @@ O parceiro pode atualizar ou remover profissionais pelos endpoints `PUT` e `DELE
 
 O anúncio é publicado automaticamente quando há endereço validado pelo ViaCEP, ao menos uma imagem, um barbeiro ativo e um serviço ativo. O proprietário consulta anúncios incompletos em `GET /api/barbearias/minhas/{id}`. Para criar ou alterar endereço, envie `cep`, `numero` e, opcionalmente, `complemento`; a API consulta o ViaCEP e a BrasilAPI antes de salvá-lo. Latitude e longitude são estimadas pelo CEP, sem precisão garantida para o número. Se a localização não estiver disponível, a alteração não é salva. Endereços existentes mantêm as coordenadas anteriores até serem confirmados novamente.
 
+O parceiro envia até cinco imagens PNG, JPG/JPEG ou WebP de até 5 MB e 40 megapixels em `POST /api/barbearias/{id}/imagens/upload`, com o campo multipart `arquivo`. A primeira é a foto de perfil, alterável em `PUT /api/barbearias/{id}/imagens/{imagemId}/principal`; `DELETE` na rota da imagem a remove. As imagens do Neon usam links temporários de uma hora; URLs antigas são preservadas. Se a remoção no armazenamento falhar depois da exclusão do cadastro, a API registra o erro e informa a necessidade de limpeza.
+
 Serviços e pacotes são atualizados por `PUT /api/barbearias/{id}/servicos/{servicoId}` e removidos por `DELETE` na mesma rota. A remoção desativa o item e preserva agendamentos existentes. Um serviço presente em pacote ativo não pode ser removido até o pacote ser alterado ou removido.
 
 Em bancos existentes, aplique `sql/status-anuncio.sql` no PostgreSQL ou `sql/status-anuncio-sqlite.sql` no SQLite antes de iniciar o backend atualizado. Esses scripts não apagam dados: endereços anteriores ficam pendentes de validação e os anúncios indisponíveis até o parceiro confirmar o endereço no painel. Teste primeiro em uma cópia ou branch do banco e faça backup antes de aplicar em produção.
+
+Avaliações são públicas em `GET /api/barbearias/{id}/avaliacoes` e podem ser criadas por clientes autenticados em `POST` na mesma rota, com `profissionalId` de um barbeiro ativo da barbearia, `nota` de 1 a 5 e `comentario` de até 500 caracteres. As chaves estrangeiras vinculam cada avaliação ao cliente, à barbearia e ao profissional dessa barbearia. Apenas anúncios publicados podem receber e exibir avaliações. A busca inclui média e quantidade reais.
+
+Em bancos existentes, a tabela de avaliações deve ser criada antes do deploy deste backend: use `sql/avaliacoes.sql` no PostgreSQL ou `sql/avaliacoes-sqlite.sql` no SQLite. Teste o script correspondente em uma cópia ou branch e faça backup antes de aplicá-lo em produção. Sem essa migração, a busca e as avaliações não funcionarão.
 
 ## Configuração
 

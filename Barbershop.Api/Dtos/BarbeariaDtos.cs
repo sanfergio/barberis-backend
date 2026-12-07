@@ -27,9 +27,12 @@ public record BarbeariaResumoResponse(
     double Latitude,
     double Longitude,
     double? DistanciaKm,
-    int QuantidadeBarbeiros)
+    int QuantidadeBarbeiros,
+    string? FotoPerfil,
+    double? MediaAvaliacoes,
+    int QuantidadeAvaliacoes)
 {
-    public static BarbeariaResumoResponse De(Barbearia barbearia, double? distanciaKm, int quantidadeBarbeiros) => new(
+    public static BarbeariaResumoResponse De(Barbearia barbearia, double? distanciaKm, int quantidadeBarbeiros, Func<string, string> urlImagem, ResumoAvaliacoes? avaliacoes) => new(
         barbearia.Id,
         barbearia.Nome,
         barbearia.Nickname,
@@ -37,8 +40,13 @@ public record BarbeariaResumoResponse(
         barbearia.Latitude,
         barbearia.Longitude,
         distanciaKm,
-        quantidadeBarbeiros);
+        quantidadeBarbeiros,
+        barbearia.Imagens.OrderBy(i => i.Ordem).ThenBy(i => i.Id).Select(i => urlImagem(i.Url)).FirstOrDefault(),
+        avaliacoes is null ? null : Math.Round(avaliacoes.Media, 1),
+        avaliacoes?.Quantidade ?? 0);
 }
+
+public record ImagemBarbeariaResponse(int Id, string Url, bool Principal);
 
 public record BarbeariaDetalheResponse(
     int Id,
@@ -54,9 +62,14 @@ public record BarbeariaDetalheResponse(
     List<ProfissionalResponse> Barbeiros,
     List<ServicoResponse> Servicos,
     bool AdsStatus,
-    bool EnderecoValidado)
+    bool EnderecoValidado,
+    List<ImagemBarbeariaResponse> Fotos)
 {
-    public static BarbeariaDetalheResponse De(Barbearia barbearia, List<Profissional> profissionais, List<Servico> servicos) => new(
+    public static BarbeariaDetalheResponse De(Barbearia barbearia, List<Profissional> profissionais, List<Servico> servicos, Func<string, string> urlImagem)
+    {
+        var fotos = barbearia.Imagens.OrderBy(i => i.Ordem).ThenBy(i => i.Id)
+            .Select((imagem, indice) => new ImagemBarbeariaResponse(imagem.Id, urlImagem(imagem.Url), indice == 0)).ToList();
+        return new(
         barbearia.Id,
         barbearia.Nome,
         barbearia.Nickname,
@@ -66,11 +79,13 @@ public record BarbeariaDetalheResponse(
         barbearia.Longitude,
         barbearia.HoraAbertura.ToString("HH:mm"),
         barbearia.HoraFechamento.ToString("HH:mm"),
-        barbearia.Imagens.OrderBy(i => i.Ordem).Select(i => i.Url).ToList(),
+        fotos.Select(i => i.Url).ToList(),
         profissionais.Select(ProfissionalResponse.De).ToList(),
         servicos.Select(ServicoResponse.De).ToList(),
         barbearia.AdsStatus,
-        barbearia.EnderecoValidado);
+        barbearia.EnderecoValidado,
+        fotos);
+    }
 }
 
 public record BarbeariaPerfilRequest(

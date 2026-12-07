@@ -16,6 +16,19 @@ if (File.Exists(arquivoEnv))
     Env.Load(arquivoEnv);
 }
 
+var arquivoNeon = Path.Combine(Directory.GetCurrentDirectory(), ".env.local");
+if (!File.Exists(arquivoNeon))
+    arquivoNeon = Path.Combine(Directory.GetCurrentDirectory(), "..", ".env.local");
+if (File.Exists(arquivoNeon))
+{
+    var variaveisNeon = Env.NoEnvVars().Load(arquivoNeon);
+    foreach (var variavel in variaveisNeon.Where(v => v.Key.StartsWith("AWS_", StringComparison.Ordinal)))
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(variavel.Key)))
+            Environment.SetEnvironmentVariable(variavel.Key, variavel.Value);
+    }
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
@@ -63,6 +76,8 @@ builder.Services.AddScoped<IBarbeiroRepository, BarbeiroRepository>();
 builder.Services.AddScoped<IClienteRepository, ClienteRepository>();
 builder.Services.AddScoped<ICodigoAutenticacaoRepository, CodigoAutenticacaoRepository>();
 builder.Services.AddScoped<IBarbeariaRepository, BarbeariaRepository>();
+builder.Services.AddScoped<IAvaliacaoRepository, AvaliacaoRepository>();
+builder.Services.AddScoped<IAvaliacaoService, AvaliacaoService>();
 builder.Services.AddScoped<IProfissionalRepository, ProfissionalRepository>();
 builder.Services.AddScoped<IServicoRepository, ServicoRepository>();
 builder.Services.AddScoped<IAgendaRepository, AgendaRepository>();
@@ -71,6 +86,7 @@ builder.Services.AddScoped<AgendamentoService>();
 builder.Services.AddScoped<AgendaBarbeiroService>();
 builder.Services.AddScoped<BarbeariaService>();
 builder.Services.AddScoped<ServicoService>();
+builder.Services.AddScoped<IImagemStorage, ImagemStorage>();
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddHttpClient<IEmailService, EmailJsService>();
 builder.Services.AddHttpClient<IEnderecoService, EnderecoService>(client => client.Timeout = TimeSpan.FromSeconds(5));

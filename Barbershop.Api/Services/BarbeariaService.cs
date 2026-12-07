@@ -3,6 +3,7 @@ using Barbershop.Api.Dtos;
 using Barbershop.Api.Exceptions;
 using Barbershop.Api.Models;
 using Barbershop.Api.Repositories;
+using SkiaSharp;
 
 namespace Barbershop.Api.Services;
 
@@ -11,7 +12,10 @@ public class BarbeariaService(
     IProfissionalRepository profissionais,
     IServicoRepository servicos,
     IAgendaRepository agendas,
-    IEnderecoService enderecos)
+    IEnderecoService enderecos,
+    IImagemStorage imagens,
+    IAvaliacaoRepository avaliacoes,
+    ILogger<BarbeariaService> logger)
 {
     private const double RaioTerraKm = 6371;
     private static readonly Regex NicknameValido = new(@"^[a-z0-9._]{3,30}$");
@@ -27,11 +31,12 @@ public class BarbeariaService(
             .GroupBy(p => p.BarbeariaId)
             .ToDictionary(g => g.Key, g => g.Count());
         var lista = await barbearias.ListarAsync();
+        var resumos = await avaliacoes.ResumosAsync(CancellationToken.None);
 
         if (latitude is null || longitude is null)
         {
             return lista
-                .Select(b => BarbeariaResumoResponse.De(b, null, barbeiros.GetValueOrDefault(b.Id)))
+                .Select(b => BarbeariaResumoResponse.De(b, null, barbeiros.GetValueOrDefault(b.Id), imagens.Url, resumos.GetValueOrDefault(b.Id)))
                 .ToList();
         }
 
@@ -39,7 +44,7 @@ public class BarbeariaService(
             .Select(b => (Barbearia: b, Distancia: DistanciaKm(latitude.Value, longitude.Value, b.Latitude, b.Longitude)))
             .Where(x => x.Distancia <= raioKm)
             .OrderBy(x => x.Distancia)
-            .Select(x => BarbeariaResumoResponse.De(x.Barbearia, Math.Round(x.Distancia, 2), barbeiros.GetValueOrDefault(x.Barbearia.Id)))
+            .Select(x => BarbeariaResumoResponse.De(x.Barbearia, Math.Round(x.Distancia, 2), barbeiros.GetValueOrDefault(x.Barbearia.Id), imagens.Url, resumos.GetValueOrDefault(x.Barbearia.Id)))
             .ToList();
     }
 
@@ -76,7 +81,7 @@ public class BarbeariaService(
         var barbeiros = await profissionais.ListarAtivosDaBarbeariaAsync(barbearia.Id);
         var servicosAtivos = await servicos.ListarAtivosDaBarbeariaAsync(barbearia.Id);
 
-        return BarbeariaDetalheResponse.De(barbearia, barbeiros, servicosAtivos);
+        return BarbeariaDetalheResponse.De(barbearia, barbeiros, servicosAtivos, imagens.Url);
     }
 
     public async Task<List<BarbeariaResponse>> MinhasAsync(int donoId) =>
@@ -195,10 +200,119 @@ public class BarbeariaService(
 
     public async Task AdicionarImagemAsync(int id, ImagemRequest request, int donoId)
     {
-        await BuscarDoDonoAsync(id, donoId);
-
-        await barbearias.AdicionarImagemAsync(new ImagemBarbearia { BarbeariaId = id, Url = request.Url, Ordem = request.Ordem });
+        await agendas.ExecutarSerializavelAsync(async () =>
+        {
+            var barbearia = await BuscarImagensDoDonoAsync(id, donoId);
+            ValidarLimiteImagens(barbearia);
+            await barbearias.AdicionarImagemAsync(new ImagemBarbearia { BarbeariaId = id, Url = request.Url, Ordem = ProximaOrdem(barbearia) });
+            return true;
+        });
     }
+
+    public async Task EnviarImagemAsync(int id, IFormFile arquivo, int donoId)
+    {
+        var barbearia = await BuscarImagensDoDonoAsync(id, donoId);
+        ValidarLimiteImagens(barbearia);
+        if (arquivo.Length <= 0 || arquivo.Length > 5 * 1024 * 1024)
+            throw new ValidacaoException("A imagem deve ter até 5 MB.");
+
+        await using var conteudo = new MemoryStream();
+        await arquivo.CopyToAsync(conteudo);
+        var dados = conteudo.ToArray();
+        using var codec = SKCodec.Create(new MemoryStream(dados));
+        var (tipo, extensao) = codec?.EncodedFormat switch
+        {
+            SKEncodedImageFormat.Png => ("image/png", "png"),
+            SKEncodedImageFormat.Jpeg => ("image/jpeg", "jpg"),
+            SKEncodedImageFormat.Webp => ("image/webp", "webp"),
+            _ => (null, null)
+        };
+        if (codec is null || tipo is null || arquivo.ContentType != tipo)
+            throw new ValidacaoException("Envie uma imagem PNG, JPG ou WebP válida.");
+        if ((long)codec.Info.Width * codec.Info.Height > 40_000_000)
+            throw new ValidacaoException("A imagem deve ter no máximo 40 megapixels.");
+        using var bitmap = new SKBitmap(codec.Info.Width, codec.Info.Height);
+        if (codec.GetPixels(bitmap.Info, bitmap.GetPixels()) != SKCodecResult.Success)
+            throw new ValidacaoException("Envie uma imagem PNG, JPG ou WebP válida.");
+
+        var chave = $"barbearias/{id}/{Guid.NewGuid():N}.{extensao}";
+        conteudo.Position = 0;
+        await imagens.EnviarAsync(chave, conteudo, tipo);
+        try
+        {
+            await agendas.ExecutarSerializavelAsync(async () =>
+            {
+                var atual = await BuscarImagensDoDonoAsync(id, donoId);
+                ValidarLimiteImagens(atual);
+                await barbearias.AdicionarImagemAsync(new ImagemBarbearia { BarbeariaId = id, Url = ImagemStorage.Referencia(chave), Ordem = ProximaOrdem(atual) });
+                return true;
+            });
+        }
+        catch
+        {
+            try
+            {
+                await imagens.RemoverAsync(chave);
+            }
+            catch (Exception erro)
+            {
+                logger.LogError(erro, "Não foi possível remover imagem enviada após falha ao salvar a barbearia {BarbeariaId}", id);
+            }
+            throw;
+        }
+    }
+
+    public async Task DefinirImagemPrincipalAsync(int id, int imagemId, int donoId)
+    {
+        await agendas.ExecutarSerializavelAsync(async () =>
+        {
+            var barbearia = await BuscarImagensDoDonoAsync(id, donoId);
+            var escolhida = barbearia.Imagens.FirstOrDefault(i => i.Id == imagemId)
+                ?? throw new NaoEncontradoException("Imagem não encontrada.");
+            var ordenadas = barbearia.Imagens.OrderBy(i => i.Ordem).ThenBy(i => i.Id).ToList();
+            ordenadas.Remove(escolhida);
+            ordenadas.Insert(0, escolhida);
+            for (var i = 0; i < ordenadas.Count; i++)
+                ordenadas[i].Ordem = i;
+            await barbearias.SalvarAsync();
+            return true;
+        });
+    }
+
+    public async Task RemoverImagemAsync(int id, int imagemId, int donoId)
+    {
+        var chave = await agendas.ExecutarSerializavelAsync(async () =>
+        {
+            var barbearia = await BuscarImagensDoDonoAsync(id, donoId);
+            var imagem = barbearia.Imagens.FirstOrDefault(i => i.Id == imagemId)
+                ?? throw new NaoEncontradoException("Imagem não encontrada.");
+            await barbearias.RemoverImagemAsync(imagem);
+            return ImagemStorage.Chave(imagem.Url);
+        });
+        if (chave is null) return;
+        try
+        {
+            await imagens.RemoverAsync(chave);
+        }
+        catch (Exception erro)
+        {
+            logger.LogError(erro, "Falha ao remover arquivo da imagem {ImagemId} da barbearia {BarbeariaId}", imagemId, id);
+            throw new ServicoIndisponivelException("A foto foi removida do anúncio, mas não foi possível removê-la do armazenamento.");
+        }
+    }
+
+    private async Task<Barbearia> BuscarImagensDoDonoAsync(int id, int donoId) =>
+        await barbearias.BuscarDoDonoComImagensAsync(id, donoId)
+            ?? throw new NaoEncontradoException("Barbearia não encontrada.");
+
+    private static void ValidarLimiteImagens(Barbearia barbearia)
+    {
+        if (barbearia.Imagens.Count >= 5)
+            throw new ValidacaoException("A barbearia pode ter no máximo 5 imagens.");
+    }
+
+    private static int ProximaOrdem(Barbearia barbearia) =>
+        barbearia.Imagens.Count == 0 ? 0 : barbearia.Imagens.Max(i => i.Ordem) + 1;
 
     private async Task<Barbearia> BuscarDoDonoAsync(int id, int donoId) =>
         await barbearias.BuscarDoDonoAsync(id, donoId)

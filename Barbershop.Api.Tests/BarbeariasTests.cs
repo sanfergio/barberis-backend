@@ -229,4 +229,66 @@ public class BarbeariasTests(BarbeariaWebApplicationFactory factory) : IClassFix
         Assert.Equal(detalhe.Latitude, depois.Latitude);
         Assert.Equal(detalhe.Longitude, depois.Longitude);
     }
+
+    [Fact]
+    public async Task Fotos_UploadPerfilLimiteAutorizacaoERemocao()
+    {
+        var criada = await _barbeiro.PostAsJsonAsync("/api/barbearias", new BarbeariaRequest("Fotos", $"fotos{Guid.NewGuid():N}"[..20], "Rua", 0, 0, "01001000", "1"));
+        var id = (await criada.Content.ReadFromJsonAsync<BarbeariaResponse>())!.Id;
+        var caminho = $"/api/barbearias/{id}/imagens";
+        var png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC");
+        static MultipartFormDataContent Arquivo(byte[] dados, string tipo)
+        {
+            var corpo = new MultipartFormDataContent();
+            var arquivo = new ByteArrayContent(dados);
+            arquivo.Headers.ContentType = new MediaTypeHeaderValue(tipo);
+            corpo.Add(arquivo, "arquivo", "foto.png");
+            return corpo;
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await _cliente.PostAsync($"{caminho}/upload", Arquivo(png, "image/png"))).StatusCode);
+        var outro = factory.CreateClient();
+        var email = $"{Guid.NewGuid():N}@teste.com";
+        var codigo = await factory.SolicitarCodigoAsync(outro, email, "barbeiro/cadastro");
+        var cadastro = await outro.PostAsJsonAsync("/api/auth/barbeiro/cadastro", new CadastroRequest("Outro", email, "(11) 99999-1111", codigo));
+        outro.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await cadastro.Content.ReadFromJsonAsync<SessaoResponse>())!.Token);
+        Assert.Equal(HttpStatusCode.NotFound, (await outro.PostAsync($"{caminho}/upload", Arquivo(png, "image/png"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo([137, 80, 78, 71, 13, 10, 26, 10], "image/png"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo(png, "image/jpeg"))).StatusCode);
+        for (var i = 0; i < 5; i++)
+            Assert.Equal(HttpStatusCode.NoContent, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo(png, "image/png"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo(png, "image/png"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _barbeiro.PostAsJsonAsync(caminho, new ImagemRequest("https://example.com/extra.jpg", 0))).StatusCode);
+
+        var detalhe = (await _barbeiro.GetFromJsonAsync<BarbeariaDetalheResponse>($"/api/barbearias/minhas/{id}"))!;
+        Assert.Equal(5, detalhe.Fotos.Count);
+        var escolhida = detalhe.Fotos[3];
+        Assert.Equal(HttpStatusCode.Forbidden, (await _cliente.PutAsync($"{caminho}/{escolhida.Id}/principal", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _barbeiro.PutAsync($"{caminho}/{escolhida.Id}/principal", null)).StatusCode);
+        detalhe = (await _barbeiro.GetFromJsonAsync<BarbeariaDetalheResponse>($"/api/barbearias/minhas/{id}"))!;
+        Assert.Equal(escolhida.Id, detalhe.Fotos[0].Id);
+        Assert.True(detalhe.Fotos[0].Principal);
+        Assert.Equal(escolhida.Url, detalhe.Imagens[0]);
+        Assert.Equal(HttpStatusCode.Created, (await _barbeiro.PostAsJsonAsync($"/api/barbearias/{id}/profissionais", new ProfissionalRequest("Barbeiro"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await _barbeiro.PostAsJsonAsync($"/api/barbearias/{id}/servicos", new ServicoRequest("Corte", 40, 30))).StatusCode);
+        var anuncios = (await _cliente.GetFromJsonAsync<List<BarbeariaResumoResponse>>("/api/barbearias"))!;
+        Assert.Equal(escolhida.Url, anuncios.Single(b => b.Id == id).FotoPerfil);
+        Assert.Equal(HttpStatusCode.NoContent, (await _barbeiro.DeleteAsync($"{caminho}/{escolhida.Id}")).StatusCode);
+        detalhe = (await _barbeiro.GetFromJsonAsync<BarbeariaDetalheResponse>($"/api/barbearias/minhas/{id}"))!;
+        Assert.Equal(4, detalhe.Fotos.Count);
+        Assert.True(detalhe.Fotos[0].Principal);
+        var jpeg = Convert.FromBase64String("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z");
+        Assert.Equal(HttpStatusCode.NoContent, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo(jpeg, "image/jpeg"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _barbeiro.DeleteAsync($"{caminho}/{detalhe.Fotos[0].Id}")).StatusCode);
+        var webp = Convert.FromBase64String("UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAUAmJaQAA3AA/vz0AAA=");
+        Assert.Equal(HttpStatusCode.BadRequest, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo(webp, "image/jpeg"))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await _barbeiro.PostAsync($"{caminho}/upload", Arquivo(webp, "image/webp"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Fotos_LegadasContinuamDisponiveis()
+    {
+        var detalhe = (await _barbeiro.GetFromJsonAsync<BarbeariaDetalheResponse>($"/api/barbearias/minhas/{BarbeariaWebApplicationFactory.BarbeariaSeedId}"))!;
+        Assert.Contains(detalhe.Fotos, foto => foto.Url == "https://example.com/foto.jpg");
+    }
 }

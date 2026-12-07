@@ -83,4 +83,29 @@ public class BarbeariasController(BarbeariaService barbearias) : ControllerBase
         await barbearias.AdicionarImagemAsync(id, request, User.UsuarioId());
         return NoContent();
     }
+
+    [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpPost("{id:int}/imagens/upload")]
+    [RequestSizeLimit(5 * 1024 * 1024 + 65536)]
+    public async Task<IActionResult> EnviarImagem(int id, IFormFile arquivo)
+    {
+        await barbearias.EnviarImagemAsync(id, arquivo, User.UsuarioId());
+        return NoContent();
+    }
+
+    [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpPut("{id:int}/imagens/{imagemId:int}/principal")]
+    public async Task<IActionResult> DefinirImagemPrincipal(int id, int imagemId)
+    {
+        await barbearias.DefinirImagemPrincipalAsync(id, imagemId, User.UsuarioId());
+        return NoContent();
+    }
+
+    [Authorize(Roles = Papeis.Barbeiro)]
+    [HttpDelete("{id:int}/imagens/{imagemId:int}")]
+    public async Task<IActionResult> RemoverImagem(int id, int imagemId)
+    {
+        await barbearias.RemoverImagemAsync(id, imagemId, User.UsuarioId());
+        return NoContent();
+    }
 }

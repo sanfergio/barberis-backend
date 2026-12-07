@@ -1,0 +1,22 @@
+@baseUrl = http://localhost:5000
+@token = cole-o-token-aqui
+
+### Listar avaliações públicas
+GET {{baseUrl}}/api/barbearias/1/avaliacoes
+
+### Consultar avaliação
+GET {{baseUrl}}/api/barbearias/1/avaliacoes/1
+
+### Criar avaliação autenticada
+POST {{baseUrl}}/api/barbearias/1/avaliacoes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "profissionalId": 1,
+  "nota": 5,
+  "comentario": "Ótimo atendimento."
+}
+
+### Barbearia inexistente
+GET {{baseUrl}}/api/barbearias/999999/avaliacoes
