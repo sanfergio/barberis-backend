@@ -54,7 +54,7 @@ Não há senha: o login e o cadastro são feitos por e-mail, com um código de 4
 | --- | --- |
 | `Barbershop.Api/.env` | Variáveis de ambiente locais: `DATABASE_URL`, `Jwt__Chave`, `EmailJs__*` (não versionado) |
 | `Barbershop.Api/.env.example` | Modelo do `.env`, só com os nomes das variáveis |
-| `Barbershop.Api/appsettings.json` | Connection string do SQLite (`ConnectionStrings:DefaultConnection`), fuso horário e emissor/audiência do JWT |
+| `Barbershop.Api/appsettings.json` | Connection string do SQLite (`ConnectionStrings:DefaultConnection`), fuso horário, emissor/audiência do JWT e origens do CORS (`Cors:Origens`, separadas por vírgula; no Render use `Cors__Origens`) |
 | `Barbershop.Api/Properties/launchSettings.json` | Porta usada pelo perfil `http` (`5000`) |
 
 ## Testes
