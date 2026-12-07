@@ -53,15 +53,15 @@ public class AgendaService(IAgendaRepository agendas, TimeZoneInfo fuso)
     private (DateTimeOffset Abre, DateTimeOffset Fecha) IntervaloDeFuncionamento(Barbearia barbearia, DateOnly data) =>
         (ParaUtc(data.ToDateTime(barbearia.HoraAbertura)), ParaUtc(data.ToDateTime(barbearia.HoraFechamento)));
 
-    public async Task<bool> HorarioOcupadoAsync(int profissionalId, DateTimeOffset inicio, DateTimeOffset fim) =>
-        (await OcupadosAsync(profissionalId, inicio, fim)).Count > 0;
+    public async Task<bool> HorarioOcupadoAsync(int profissionalId, DateTimeOffset inicio, DateTimeOffset fim, int? ignorarAgendamentoId = null) =>
+        (await OcupadosAsync(profissionalId, inicio, fim, ignorarAgendamentoId)).Count > 0;
 
-    private async Task<List<(DateTimeOffset Inicio, DateTimeOffset Fim)>> OcupadosAsync(int profissionalId, DateTimeOffset inicio, DateTimeOffset fim)
+    private async Task<List<(DateTimeOffset Inicio, DateTimeOffset Fim)>> OcupadosAsync(int profissionalId, DateTimeOffset inicio, DateTimeOffset fim, int? ignorarAgendamentoId = null)
     {
         var agendados = await agendas.ListarConfirmadosDoProfissionalAsync(profissionalId);
         var bloqueados = await agendas.ListarBloqueiosDoProfissionalAsync(profissionalId);
 
-        return agendados.Select(a => (a.DataHoraInicio, a.DataHoraFim))
+        return agendados.Where(a => a.Id != ignorarAgendamentoId).Select(a => (a.DataHoraInicio, a.DataHoraFim))
             .Concat(bloqueados.Select(b => (b.DataHoraInicio, b.DataHoraFim)))
             .Where(o => o.DataHoraInicio < fim && o.DataHoraFim > inicio)
             .ToList();

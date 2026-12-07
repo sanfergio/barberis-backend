@@ -14,7 +14,7 @@ public class AgendamentosController(AgendamentoService agendamentos) : Controlle
 {
     [HttpGet]
     public async Task<IActionResult> Listar() =>
-        Ok(await agendamentos.ListarDoClienteAsync(User.TelefoneDoCliente()));
+        Ok(await agendamentos.ListarDoClienteAsync(User.UsuarioId(), User.TelefoneDoCliente()));
 
     [HttpPost]
     public async Task<IActionResult> Criar(AgendamentoRequest request)
@@ -25,9 +25,9 @@ public class AgendamentosController(AgendamentoService agendamentos) : Controlle
 
     [HttpPost("{id:int}/cancelar")]
     public async Task<IActionResult> Cancelar(int id, CancelarAgendamentoRequest request) =>
-        Ok(await agendamentos.CancelarAsync(id, request, User.TelefoneDoCliente()));
+        Ok(await agendamentos.CancelarAsync(id, request, User.TelefoneDoCliente(), User.UsuarioId()));
 
     [HttpPost("{id:int}/remarcar")]
     public async Task<IActionResult> Remarcar(int id, RemarcarAgendamentoRequest request) =>
-        Ok(await agendamentos.RemarcarAsync(id, request, User.TelefoneDoCliente()));
+        Ok(await agendamentos.RemarcarAsync(id, request, User.TelefoneDoCliente(), User.UsuarioId()));
 }

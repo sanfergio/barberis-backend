@@ -13,7 +13,8 @@ public class LembreteAgendamentoService(
 {
     public async Task<int> EnviarPendentesAsync(CancellationToken cancellationToken = default)
     {
-        var agora = DateTimeOffset.UtcNow;
+        var instante = DateTimeOffset.UtcNow;
+        var agora = instante.AddTicks(-(instante.Ticks % 10));
         var limite = agora.AddHours(24);
         var candidatos = await db.Agendamentos
             .Where(a => a.Status == StatusAgendamento.Confirmado && a.ClienteId != null && a.LembreteEnviadoEmUtc == null)
@@ -40,10 +41,15 @@ public class LembreteAgendamentoService(
             try
             {
                 var agendamento = await db.Agendamentos
+                    .AsNoTracking()
                     .Include(a => a.Profissional)
                     .ThenInclude(p => p.Barbearia)
                     .Include(a => a.Itens)
                     .SingleAsync(a => a.Id == id, cancellationToken);
+                if (agendamento.Status != StatusAgendamento.Confirmado
+                    || agendamento.LembreteReservadoAteUtc != reservadoAte
+                    || agendamento.DataHoraInicio <= agora || agendamento.DataHoraInicio > limite)
+                    continue;
                 var cliente = await db.Clientes.SingleAsync(c => c.Id == agendamento.ClienteId, cancellationToken);
                 var dataHoraLocal = TimeZoneInfo.ConvertTime(agendamento.DataHoraInicio, fuso);
 
@@ -58,9 +64,10 @@ public class LembreteAgendamentoService(
                     "Seu horário está chegando. Confira os detalhes:",
                     ""));
 
-                agendamento.LembreteEnviadoEmUtc = agora;
-                agendamento.LembreteReservadoAteUtc = null;
-                await db.SaveChangesAsync(cancellationToken);
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE \"Agendamentos\" SET \"LembreteEnviadoEmUtc\" = {agora}, \"LembreteReservadoAteUtc\" = NULL WHERE \"Id\" = {id} AND \"Status\" = {StatusAgendamento.Confirmado} AND \"DataHoraInicio\" = {agendamento.DataHoraInicio} AND \"LembreteReservadoAteUtc\" = {reservadoAte}",
+                    cancellationToken);
+                db.ChangeTracker.Clear();
                 enviados++;
             }
             catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or DbUpdateException)
@@ -72,7 +79,7 @@ public class LembreteAgendamentoService(
 
                 logger.LogError(ex, "Falha ao enviar lembrete do agendamento {AgendamentoId}.", id);
                 await db.Database.ExecuteSqlInterpolatedAsync(
-                    $"UPDATE \"Agendamentos\" SET \"LembreteReservadoAteUtc\" = NULL WHERE \"Id\" = {id} AND \"LembreteEnviadoEmUtc\" IS NULL",
+                    $"UPDATE \"Agendamentos\" SET \"LembreteReservadoAteUtc\" = NULL WHERE \"Id\" = {id} AND \"LembreteEnviadoEmUtc\" IS NULL AND \"LembreteReservadoAteUtc\" = {reservadoAte}",
                     cancellationToken);
                 db.ChangeTracker.Clear();
             }
@@ -106,7 +113,7 @@ public class LembreteAgendamentoService(
                     .SingleAsync(n => n.Id == id, cancellationToken);
                 var antigo = notificacao.Agendamento;
                 var remarcado = notificacao.Tipo == StatusAgendamento.Remarcado;
-                if (remarcado && notificacao.NovoAgendamento is null)
+                if (remarcado && notificacao.NovoAgendamento is null && (notificacao.DataHoraEventoUtc is null || notificacao.DataHoraAnteriorUtc is null))
                     throw new InvalidOperationException("Agendamento remarcado sem novo horário.");
                 if (!remarcado && notificacao.Tipo != StatusAgendamento.Cancelado && notificacao.Tipo != StatusAgendamento.Confirmado)
                     throw new InvalidOperationException("Tipo de notificação desconhecido.");
@@ -128,9 +135,9 @@ public class LembreteAgendamentoService(
                 LembreteEmail CriarEmail(string endereco, string nome, string mensagem) => new(
                     endereco, nome, antigo.Profissional.Barbearia.Nome,
                     antigo.Profissional.Nome,
-                    Formatar(remarcado ? notificacao.NovoAgendamento!.DataHoraInicio : antigo.DataHoraInicio),
+                    Formatar(notificacao.DataHoraEventoUtc ?? notificacao.NovoAgendamento?.DataHoraInicio ?? antigo.DataHoraInicio),
                     string.Join(", ", antigo.Itens.Select(i => i.Nome)),
-                    titulo, mensagem, remarcado ? Formatar(antigo.DataHoraInicio) : "", antigo.ClienteNome);
+                    titulo, mensagem, remarcado ? Formatar(notificacao.DataHoraAnteriorUtc ?? antigo.DataHoraInicio) : "", antigo.ClienteNome);
 
                 if (antigo.ClienteId != null && notificacao.EnviadoEmUtc == null)
                 {

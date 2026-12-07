@@ -4,8 +4,12 @@ namespace Barbershop.Api.Repositories;
 
 public interface IAgendaRepository
 {
-    Task<List<Agendamento>> ListarConfirmadosDoClienteAsync(string telefone);
-    Task<Agendamento?> BuscarConfirmadoDoClienteAsync(int id, string telefone);
+    Task<List<Agendamento>> ListarDoClienteAsync(int clienteId, string telefone);
+    Task<Agendamento?> BuscarConfirmadoDoClienteAsync(int id, int clienteId, string telefone);
+    Task<Agendamento?> BuscarConfirmadoDoDonoAsync(int id, int donoId);
+    Task<Agendamento?> BuscarDoClienteAsync(int id, int clienteId, string telefone);
+    Task<Agendamento?> BuscarDoDonoAsync(int id, int donoId);
+    Task<int> ConcluirVencidosAsync(DateTimeOffset agora, CancellationToken cancellationToken = default);
     Task<List<Agendamento>> ListarConfirmadosDoProfissionalAsync(int profissionalId);
     Task<List<Agendamento>> ListarDoProfissionalAsync(int profissionalId);
     Task<List<Agendamento>> ListarConfirmadosDoDonoAsync(int donoId, CancellationToken cancellationToken);

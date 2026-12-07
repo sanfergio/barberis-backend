@@ -122,7 +122,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
         {
             entity.HasOne(n => n.Agendamento).WithMany().HasForeignKey(n => n.AgendamentoId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(n => n.NovoAgendamento).WithMany().HasForeignKey(n => n.NovoAgendamentoId).OnDelete(DeleteBehavior.Restrict);
-            entity.HasIndex(n => new { n.AgendamentoId, n.Tipo }).IsUnique();
+            entity.HasIndex(n => new { n.AgendamentoId, n.Tipo });
             entity.HasIndex(n => n.EnviadoEmUtc);
         });
 

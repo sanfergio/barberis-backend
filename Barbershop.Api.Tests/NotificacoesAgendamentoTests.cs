@@ -16,6 +16,19 @@ namespace Barbershop.Api.Tests;
 public class NotificacoesAgendamentoTests
 {
     [Fact]
+    public void Fluxo_SeparaPapeisMesmoQuandoOsIdsCoincidem()
+    {
+        var eventos = new NotificacoesEventos();
+        var parceiro = eventos.Inscrever(Papeis.Barbeiro, 1);
+        var cliente = eventos.Inscrever(Papeis.Cliente, 1);
+        eventos.Publicar(Papeis.Cliente, 1);
+        Assert.True(cliente.Leitor.TryRead(out _));
+        Assert.False(parceiro.Leitor.TryRead(out _));
+        eventos.Remover(parceiro.Id);
+        eventos.Remover(cliente.Id);
+    }
+
+    [Fact]
     public async Task Agendamento_AcionaWorkerEEnviaParaClienteEParceiro()
     {
         using var factory = new BarbeariaWebApplicationFactory();
@@ -94,8 +107,8 @@ public class NotificacoesAgendamentoTests
         var eventos = escopo.ServiceProvider.GetRequiredService<NotificacoesEventos>();
         var donoId = await db.Barbeiros.Where(b => b.Email == BarbeariaWebApplicationFactory.EmailBarbeiro).Select(b => b.Id).SingleAsync();
         var outroId = await db.Barbeiros.Where(b => b.Email == outroEmail).Select(b => b.Id).SingleAsync();
-        var inscricao = eventos.Inscrever(donoId);
-        var privada = eventos.Inscrever(outroId);
+        var inscricao = eventos.Inscrever(Papeis.Barbeiro, donoId);
+        var privada = eventos.Inscrever(Papeis.Barbeiro, outroId);
         var servico = await barbeiro.CriarServicoAsync();
         var agendado = await (await cliente.AgendarAsync(servico, "2027-02-04T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
         Assert.NotNull(agendado);
@@ -106,17 +119,90 @@ public class NotificacoesAgendamentoTests
         Assert.Equal("confirmado", evento.Tipo);
         Assert.False(evento.Lida);
         Assert.Empty((await outro.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!);
-        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/notificacoes")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/notificacoes/fluxo")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.GetAsync("/api/notificacoes/lembretes")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await outro.PostAsync($"/api/notificacoes/{evento.Id}/lida", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await barbeiro.PostAsync($"/api/notificacoes/{evento.Id}/lida", null)).StatusCode);
         Assert.True(Assert.Single((await barbeiro.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!).Lida);
+        Assert.False(Assert.Single((await cliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!).Lida);
+        Assert.Equal(HttpStatusCode.NoContent, (await cliente.PostAsync($"/api/notificacoes/{evento.Id}/lida", null)).StatusCode);
+        Assert.True(Assert.Single((await cliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!).Lida);
 
         Assert.Equal(HttpStatusCode.OK, (await cliente.PostAsJsonAsync($"/api/agendamentos/{agendado.Id}/cancelar", new CancelarAgendamentoRequest("(11) 99999-0000"))).StatusCode);
         lista = await barbeiro.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes");
         Assert.Equal(new[] { "cancelado", "confirmado" }, lista!.Select(n => n.Tipo));
         eventos.Remover(inscricao.Id);
         eventos.Remover(privada.Id);
+    }
+
+    [Fact]
+    public async Task Parceiro_AlteraAgendamento_NotificaAmbosEIsolaOutrasContas()
+    {
+        using var factory = new BarbeariaWebApplicationFactory();
+        using var barbeiro = await factory.BarbeiroAsync();
+        var emailCliente = $"{Guid.NewGuid():N}@teste.com";
+        using var cliente = await factory.ClienteAsync(email: emailCliente);
+        using var outroCliente = await factory.ClienteAsync();
+        var servico = await barbeiro.CriarServicoAsync(30);
+        var agendado = await (await cliente.AgendarAsync(servico, "2027-03-20T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        Assert.NotNull(agendado);
+        var confirmacao = Assert.Single((await cliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!);
+        Assert.Empty((await outroCliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await outroCliente.PostAsync($"/api/notificacoes/{confirmacao.Id}/lida", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await cliente.PostAsync($"/api/agenda/agendamentos/{agendado.Id}/cancelar", null)).StatusCode);
+
+        using var escopo = factory.Services.CreateScope();
+        var db = escopo.ServiceProvider.GetRequiredService<AppDbContext>();
+        var outroEmail = $"{Guid.NewGuid():N}@teste.com";
+        db.Barbeiros.Add(new Barbeiro { Nome = "Outro", Email = outroEmail });
+        await db.SaveChangesAsync();
+        using var outroBarbeiro = factory.CreateClient();
+        var codigo = await factory.SolicitarCodigoAsync(outroBarbeiro, outroEmail, "barbeiro/login");
+        var login = await outroBarbeiro.PostAsJsonAsync("/api/auth/barbeiro/login", new LoginRequest(outroEmail, codigo));
+        outroBarbeiro.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", (await login.Content.ReadFromJsonAsync<SessaoResponse>())!.Token);
+        Assert.Equal(HttpStatusCode.NotFound, (await outroBarbeiro.PostAsync($"/api/agenda/agendamentos/{agendado.Id}/cancelar", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await outroBarbeiro.PostAsJsonAsync($"/api/agenda/agendamentos/{agendado.Id}/remarcar", new RemarcarParceiroRequest(DateTime.Parse("2027-03-20T14:00:00")))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await barbeiro.PostAsJsonAsync($"/api/agenda/agendamentos/{agendado.Id}/remarcar", new { })).StatusCode);
+        var ocupado = await cliente.AgendarAsync(servico, "2027-03-20T15:00:00");
+        Assert.Equal(HttpStatusCode.Created, ocupado.StatusCode);
+        var conflito = await barbeiro.PostAsJsonAsync($"/api/agenda/agendamentos/{agendado.Id}/remarcar", new RemarcarParceiroRequest(DateTime.Parse("2027-03-20T15:00:00")));
+        Assert.Equal(HttpStatusCode.Conflict, conflito.StatusCode);
+        var aposConflito = (await cliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!;
+        Assert.DoesNotContain(aposConflito, n => n.Tipo == "remarcado");
+
+        var remarcacao = await barbeiro.PostAsJsonAsync($"/api/agenda/agendamentos/{agendado.Id}/remarcar", new RemarcarParceiroRequest(DateTime.Parse("2027-03-20T14:00:00")));
+        Assert.Equal(HttpStatusCode.OK, remarcacao.StatusCode);
+        var novo = await remarcacao.Content.ReadFromJsonAsync<AgendamentoResponse>();
+        Assert.Equal(HttpStatusCode.OK, (await barbeiro.PostAsync($"/api/agenda/agendamentos/{novo!.Id}/cancelar", null)).StatusCode);
+        var listaCliente = (await cliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!;
+        var listaParceiro = (await barbeiro.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!;
+        Assert.Equal(new[] { "cancelado", "remarcado", "confirmado", "confirmado" }, listaCliente.Select(n => n.Tipo));
+        Assert.Equal(listaCliente.Select(n => n.Tipo), listaParceiro.Select(n => n.Tipo));
+        Assert.NotNull(listaCliente[1].DataHoraAnterior);
+        Assert.Empty((await outroCliente.GetFromJsonAsync<List<NotificacaoParceiroResponse>>("/api/notificacoes"))!);
+        await escopo.ServiceProvider.GetRequiredService<LembreteAgendamentoService>().EnviarPendentesAsync();
+        foreach (var email in new[] { emailCliente, BarbeariaWebApplicationFactory.EmailBarbeiro })
+        {
+            Assert.Contains(factory.Lembretes, e => e.Email == email && e.Titulo == "Agendamento remarcado");
+            Assert.Contains(factory.Lembretes, e => e.Email == email && e.Titulo == "Agendamento cancelado");
+        }
+    }
+
+    [Fact]
+    public async Task FluxoCliente_RecebeAlteracaoDoParceiro()
+    {
+        using var factory = new BarbeariaWebApplicationFactory();
+        using var barbeiro = await factory.BarbeiroAsync();
+        using var cliente = await factory.ClienteAsync();
+        var servico = await barbeiro.CriarServicoAsync();
+        var agendado = await (await cliente.AgendarAsync(servico, "2027-03-21T10:00:00")).Content.ReadFromJsonAsync<AgendamentoResponse>();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        using var resposta = await cliente.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/api/notificacoes/fluxo"), HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+        resposta.EnsureSuccessStatusCode();
+        using var leitor = new StreamReader(await resposta.Content.ReadAsStreamAsync(timeout.Token));
+        Assert.Equal("data: atualizar", await leitor.ReadLineAsync(timeout.Token));
+        Assert.Equal("", await leitor.ReadLineAsync(timeout.Token));
+        Assert.Equal(HttpStatusCode.OK, (await barbeiro.PostAsync($"/api/agenda/agendamentos/{agendado!.Id}/cancelar", null)).StatusCode);
+        Assert.Equal("data: atualizar", await leitor.ReadLineAsync(timeout.Token));
     }
 
     [Fact]

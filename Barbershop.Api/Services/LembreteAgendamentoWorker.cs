@@ -1,5 +1,6 @@
 using Barbershop.Api.Data;
 using Microsoft.EntityFrameworkCore;
+using Barbershop.Api.Repositories;
 using System.Data.Common;
 
 namespace Barbershop.Api.Services;
@@ -16,6 +17,7 @@ public class LembreteAgendamentoWorker(
             try
             {
                 using var scope = scopeFactory.CreateScope();
+                await scope.ServiceProvider.GetRequiredService<IAgendaRepository>().ConcluirVencidosAsync(DateTimeOffset.UtcNow, stoppingToken);
                 var lembretes = scope.ServiceProvider.GetRequiredService<LembreteAgendamentoService>();
                 await lembretes.EnviarPendentesAsync(stoppingToken);
             }

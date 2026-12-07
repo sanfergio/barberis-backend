@@ -22,4 +22,5 @@ public static class StatusAgendamento
     public const string Confirmado = "confirmado";
     public const string Cancelado = "cancelado";
     public const string Remarcado = "remarcado";
+    public const string Concluido = "concluido";
 }

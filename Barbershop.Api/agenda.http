@@ -1,0 +1,10 @@
+@baseUrl = http://localhost:5000
+@token = TOKEN_DO_PARCEIRO
+
+### Dias com agendamentos e cancelamentos no mês
+GET {{baseUrl}}/api/agenda/mes?profissionalId=1&data=2027-01-01
+Authorization: Bearer {{token}}
+
+### Profissional inexistente ou de outro parceiro
+GET {{baseUrl}}/api/agenda/mes?profissionalId=999999&data=2027-01-01
+Authorization: Bearer {{token}}
